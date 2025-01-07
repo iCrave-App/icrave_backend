@@ -44,7 +44,7 @@ export class User {
   @Prop({ type: String, trim: true })
   profilePic?: string;
 
-  @Prop({ type: String, trim: true, unique: true })
+  @Prop({ type: String, trim: true })
   phoneNumber: string;
 
   @Prop({ type: String, trim: true })
@@ -70,6 +70,13 @@ export class User {
 
   @Prop({ type: Boolean, default: false })
   deleted: boolean;
+
+  @Prop({ type: Number })
+  preferredDistance?: number;
+
+  @Prop({ type: String, trim: true })
+  objective?: string;
+
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

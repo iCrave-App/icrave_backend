@@ -9,7 +9,8 @@ import { UserDocument } from './schemas/user.schema';
 import { UsersRepository } from './repositories';
 import mongoose, { FilterQuery } from 'mongoose';
 import { AccountStatus } from './enums';
-import { UpdatePushTokenDto } from './dto';
+import { CompleteUserProfileDto, UpdatePushTokenDto } from './dto';
+import { TransactionHelperService } from 'src/common/services';
 
 @Injectable()
 export class UsersService {
@@ -17,10 +18,15 @@ export class UsersService {
 
   constructor(
     private readonly usersRepository: UsersRepository,
+    private readonly transactionHelperService: TransactionHelperService,
   ) {}
 
   async createUser(createUserDto: Partial<UserDocument>) {
     return await this.usersRepository.create(createUserDto);
+  }
+  
+  async getUserProfile(user: UserDocument) {
+    return await this.usersRepository.findById(user._id.toString());
   }
 
   async findById(id: string) {
@@ -82,5 +88,20 @@ export class UsersService {
 
   async updatePushToken(user: UserDocument, payload: UpdatePushTokenDto) {
     await this.usersRepository.findOneAndUpdate({ _id: user._id }, { pushToken: payload.pushToken });
+  }
+
+  async completeUserProfile(user: UserDocument, payload: CompleteUserProfileDto) {
+    if(user.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
+    const { firstName, lastName, dob, gender, objective, preferredDistance } = payload;
+
+    await this.transactionHelperService.runTransaction(
+      async (session: mongoose.ClientSession) => {
+  
+        await this.usersRepository.updateOne({ _id: user._id }, { 
+          hasCompletedProfile: true,
+          firstName, lastName, dob, gender, objective, preferredDistance
+        }, session);
+      },
+    );
   }
 }

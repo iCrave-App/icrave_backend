@@ -4,6 +4,7 @@ import { UsersRepository } from './repositories';
 import { CommonModule } from 'src/common/common.module';
 import { User, UserSchema } from './schemas';
 import { UsersService } from './users.service';
+import { UsersController } from './users.controller';
 
 @Module({
   imports: [
@@ -12,7 +13,7 @@ import { UsersService } from './users.service';
     ]),
     CommonModule,
   ],
-  controllers: [],
+  controllers: [UsersController],
   providers: [UsersRepository, UsersService],
   exports: [UsersRepository, UsersService],
 })
