@@ -15,15 +15,37 @@ import { AuthService } from './auth.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { UserDocument } from 'src/users/schemas/user.schema';
 import { GoogleAuthDto } from './dto/google-auth.dto';
-import { LoginPhoneDto, VerifyPhoneDto } from './dto';
+import { LoginPhoneDto, LoginUserDto, RegisterUserDto, ResendVerificationEmailDto, ResetPasswordDto, VerifyEmailDto, VerifyPhoneDto } from './dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { Roles } from 'src/common/decorators/roles.decorator';
+import { AccountType } from 'src/users/enums';
 
 @Controller('auth')
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  @HttpCode(201)
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.ADMIN)
+  @Post('register')
+  async register(@Body() createUserDto: RegisterUserDto) {
+    const response = await this.authService.register(createUserDto);
+    return new SuccessResponse(
+      'Registration Successful, Check your email for Verification Code',
+      response,
+    );
+  }
+
+  @HttpCode(200)
+  @Post('email/login')
+  async login(@Body() data: LoginUserDto) {
+    const response = await this.authService.login(data);
+    return new SuccessResponse('Login Successful', response);
+  }
+
   @HttpCode(200)
   @Post('phone/login')
-  async login(@Body() data: LoginPhoneDto) {
+  async phoneLogin(@Body() data: LoginPhoneDto) {
     const response = await this.authService.signInWithPhone(data);
     return new SuccessResponse('OTP Sent Successfully', response);
   }
@@ -57,5 +79,36 @@ export class AuthController {
     const refreshToken = req.user['refreshToken'];
     const response = await this.authService.refreshTokens(userId, refreshToken);
     return new SuccessResponse('Token Refreshed Successfully', response);
+  }
+
+  @HttpCode(200)
+  @Post('verify-email')
+  async verifyEmail(@Body() data: VerifyEmailDto) {
+    await this.authService.verifyEmail(data);
+    return new SuccessResponse('Email Verification Successful', null);
+  }
+
+  @HttpCode(200)
+  @Post('resend-verification-email')
+  async resendVerificationEmail(@Body() data: ResendVerificationEmailDto) {
+    const response = await this.authService.resendVerificationEmail(data);
+    return new SuccessResponse('Email Verification Resent', response);
+  }
+
+  @HttpCode(200)
+  @Post('forgot-password')
+  async forgotPassword(@Body() data: ForgotPasswordDto) {
+    const response = await this.authService.forgotPassword(data);
+    return new SuccessResponse(
+      'Forgot Password Email Sent Successful',
+      response,
+    );
+  }
+
+  @HttpCode(200)
+  @Post('reset-password')
+  async resetPassword(@Body() data: ResetPasswordDto) {
+    const response = await this.authService.resetPassword(data);
+    return new SuccessResponse('Password Reset Successfully', response);
   }
 }

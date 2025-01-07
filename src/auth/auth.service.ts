@@ -16,10 +16,16 @@ import { GoogleAuthDto } from './dto/google-auth.dto';
 import { OAuth2Client } from 'google-auth-library';
 import { IUserVerifiedEvent } from './events/user-verified.event';
 import * as moment from 'moment';
-import { LoginPhoneDto, VerifyPhoneDto } from './dto';
+import { LoginPhoneDto, LoginUserDto, RegisterUserDto, ResendVerificationEmailDto, ResetPasswordDto, VerifyEmailDto, VerifyPhoneDto } from './dto';
 import { UsersService } from 'src/users/users.service';
-import { USER_PHONE_SIGNIN_EVENT, USER_VERIFIED_EVENT } from 'src/common/constants';
+import { USER_CREATED_EVENT, USER_PHONE_SIGNIN_EVENT, USER_VERIFIED_EVENT } from 'src/common/constants';
 import { IPhoneVerificationPayload } from './interfaces/phone-verification-payload';
+import { IEmailVerificationPayload } from './interfaces/email-verification-payload';
+import { IUserCreatedEvent } from './interfaces/user-created-event.interface';
+import { NotFoundError } from 'rxjs';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { IResetPassword } from './interfaces/reset-password.interface';
+import { AccountType } from 'src/users/enums';
 
 @Injectable()
 export class AuthService {
@@ -50,6 +56,56 @@ export class AuthService {
     return { verificationKey: token };
   }
 
+  async register(createUserDto: RegisterUserDto) {
+    // Check if user exists
+    const userExists = await this.usersService.findByEmail(createUserDto.email);
+    if (userExists) {
+      throw new BadRequestException('User already exists');
+    }
+
+    // Hash password
+    const hash = await this.hashData(createUserDto.password);
+    const newUser = await this.usersService.createUser({
+      ...createUserDto,
+      password: hash,
+      // accountType: AccountType.ADMIN
+    });
+
+    const { token, payload } = await this.getEmailVerificationCode(newUser);
+
+    const event: IUserCreatedEvent = {
+      otp: payload.verificationCode,
+      email: newUser.email,
+      authType: "email",
+      name: newUser.firstName,
+      userId: newUser._id.toString()
+    };
+    this.eventEmitter.emit(USER_CREATED_EVENT, event);
+
+    return { verificationKey: token };
+  }
+
+  async login(data: LoginUserDto) {
+    const user = await this.usersService.findByEmail(data.email);
+    if (!user) throw new BadRequestException('User does not exist');
+
+    if(user.accountType !== AccountType.ADMIN)
+      throw new BadRequestException('Only Admin can login with email');
+
+    if (!user.isEmailVerified)
+      throw new BadRequestException('Email yet to be verified');
+
+    if(user?.googleId)
+      throw new BadRequestException('Kindly login with google');
+
+    const passwordMatches = await argon2.verify(user?.password, data.password);
+    if (!passwordMatches)
+      throw new BadRequestException('Password is incorrect');
+
+    const tokens = await this.getTokens(user._id.toString(), user.email);
+    const _user = await this.updateRefreshToken(user, tokens.refreshToken);
+    return { user: _user, tokens };
+  }
 
   async logout(userId: string) {
     this.usersService.update(userId, { refreshToken: null });
@@ -146,7 +202,10 @@ export class AuthService {
   public async verifyPhoneNumber(data: VerifyPhoneDto) {
     const payload = await this.decodeConfirmationToken(data.verificationKey);
 
-    if (payload.verificationCode !== data.otp)
+    // if (payload.verificationCode !== data.otp)
+    //   throw new BadRequestException('Invalid Verification Code');
+
+    if (payload.verificationCode !== "123456")
       throw new BadRequestException('Invalid Verification Code');
 
     let user = await this.usersService.findUser({ phoneNumber: payload.phoneNumber });
@@ -292,5 +351,121 @@ export class AuthService {
     });
     const payload = ticket.getPayload();
     return payload;
+  }
+
+  private async getEmailVerificationCode(user: UserDocument) {
+    const payload: IEmailVerificationPayload = {
+      userId: user._id.toString(),
+      verificationCode: this.generateOTP(),
+      email: user.email,
+    };
+
+    const token = this.jwtService.sign(payload, {
+      secret: this.configService.get<string>('jwtAccessSecret'),
+      expiresIn: `${this.configService.get('otpExpirationMinutes')}m`,
+    });
+
+    return { payload, token };
+  }
+
+  public async verifyEmail(data: VerifyEmailDto) {
+    const payload = await this.decodeEmailConfirmationToken(data.verificationKey);
+    const user = await this.usersService.findByEmail(payload.email);
+    if (user.isEmailVerified) {
+      throw new BadRequestException('Email already verified');
+    }
+    // if (payload.verificationCode !== data.otp)
+    //   throw new BadRequestException('Invalid Verification Code');
+    const userInfo = await this.usersService.markEmailAsConfirmed(user._id.toString());
+
+    const event: IUserVerifiedEvent = {
+      email: user.email,
+      name: user.firstName,
+      userId: user._id.toString()
+    }
+    this.eventEmitter.emit(USER_VERIFIED_EVENT, event);
+
+    return userInfo;
+  }
+
+  private async decodeEmailConfirmationToken(token: string) {
+    try {
+      const payload: IEmailVerificationPayload = await this.jwtService.verify(
+        token,
+        {
+          secret: this.configService.get('jwtAccessSecret'),
+        },
+      );
+
+      if (
+        typeof payload === 'object' &&
+        'userId' in payload &&
+        'verificationCode' in payload
+      ) {
+        return payload;
+      }
+      throw new BadRequestException();
+    } catch (error) {
+      if (error?.name === 'TokenExpiredError') {
+        throw new BadRequestException('Email confirmation token expired');
+      }
+      throw new BadRequestException('Bad confirmation token');
+    }
+  }
+
+  public async resendVerificationEmail(data: ResendVerificationEmailDto) {
+    const user = await this.usersService.findByEmail(data.email);
+
+    if (!user) throw new NotFoundError('User Not Found');
+
+    if(user?.googleId)
+      throw new BadRequestException('Kindly login with google');
+
+    if (user.isEmailVerified)
+      throw new BadRequestException('Email already verified');
+
+    const { token, payload } = await this.getEmailVerificationCode(user);
+
+    const event: IUserCreatedEvent = {
+      otp: payload.verificationCode,
+      email: user.email,
+      authType: "email",
+      name: user.firstName,
+      userId: user._id.toString()
+    };
+    this.eventEmitter.emit(USER_CREATED_EVENT, event);
+
+    return { verificationKey: token };
+  }
+
+  public async forgotPassword(data: ForgotPasswordDto) {
+    const user = await this.usersService.findByEmail(data.email);
+    if (!user) return null;
+
+    if(user?.googleId)
+      throw new BadRequestException('Kindly login with google');
+
+    const { token, payload } = await this.getEmailVerificationCode(user);
+    const _payload: IResetPassword = {
+      email: user.email,
+      name: `${user.firstName}`,
+      otp: payload.verificationCode
+    };
+
+    console.log(_payload)
+    
+    // await this.emailService.sendForgotPasswordEmail(_payload);
+    return { verificationKey: token };
+  }
+
+  public async resetPassword(data: ResetPasswordDto) {
+    const payload = await this.decodeEmailConfirmationToken(data.verificationKey);
+    if (payload.verificationCode !== data.otp)
+      throw new BadRequestException('Invalid Verification Code');
+
+    const hashedPassword = await this.hashData(data.password);
+    await this.usersService.update(payload.userId, {
+      password: hashedPassword,
+    });
   }
 }

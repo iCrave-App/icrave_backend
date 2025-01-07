@@ -15,7 +15,7 @@ export class UsersRepository extends AbstractRepository<UserDocument> {
   async findByEmail(email: string): Promise<UserDocument> {
     const user = await this.model
       .findOne({ email, deleted: false })
-      .select('_id firstName lastName email password isEmailVerified googleId streak streakPoints');
+      .select('_id firstName lastName email password isEmailVerified googleId accountType');
     return user;
   }
 

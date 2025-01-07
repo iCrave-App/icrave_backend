@@ -14,7 +14,7 @@ export class EmailService {
     try {
       await this.mailerService.sendMail({
         to: data.email,
-        subject: 'Activate Your CrestStudy Account - Confirm Your Email',
+        subject: 'Activate Your ICrave Account - Confirm Your Email',
         template: "verify-email",
         context: data
       });
@@ -27,7 +27,7 @@ export class EmailService {
     try {
       await this.mailerService.sendMail({
         to: data.email,
-        subject: 'Forgot Your CrestStudy Password? Let’s Fix That',
+        subject: 'Forgot Your ICrave Password? Let’s Fix That',
         template: "reset-password",
         context: data
       });
