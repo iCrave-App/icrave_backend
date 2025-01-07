@@ -1,0 +1,218 @@
+<mjml owa="desktop" version="4.3.0">
+  <mj-head>
+    <mj-style inline="inline">
+      .header { display: flex !important; width: 100% !important; }
+      .border-style { position: relative; height: 50px; } .img-style {
+      padding-left: 0px !important; padding-top: 0px !important; position:
+      absolute; left: 0; } .social-icon-style { padding-right: 0px !important; }
+    </mj-style>
+    <mj-font
+      href="https://fonts.googleapis.com/css?family=Montserrat"
+      name="Montserrat"
+    ></mj-font>
+    <mj-font
+      href="https://fonts.googleapis.com/css2?family=Urbanist:ital,wght@0,100..900;1,100..900&display=swap"
+      name="Urbanist"
+    ></mj-font>
+    <mj-preview></mj-preview>
+  </mj-head>
+  <mj-body background-color="#E6F3FC">
+    <mj-section>
+      <mj-group css-class="header">
+        <!-- CrestStudy Logo aligned to the left -->
+        <mj-column css-class="border-style">
+          <mj-image
+            css-class="img-style"
+            alt="CrestStudy Logo"
+            href="https://www.creststudy.com"
+            src="https://res.cloudinary.com/dlrsg850c/image/upload/v1730150627/CrestStudyFull-Logo_bglnou.png"
+            target="_blank"
+            title="CrestStudy"
+            width="200px"
+            height="50px"
+          ></mj-image>
+        </mj-column>
+
+        <!-- Social icons aligned to the right -->
+         <mj-column css-class="border-style">
+          <mj-social
+            align="right"
+            font-size="13px"
+            icon-size="22px"
+            line-height="22px"
+            mode="horizontal"
+            text-decoration="none"
+            css-class="social-icon-style"
+          >
+            <mj-social-element
+              text-decoration="none"
+              border-radius="6px"
+              href="https://x.com/CrestStudy_"
+              src="https://res.cloudinary.com/dlrsg850c/image/upload/v1730151075/twitter_vsnwyv.png"
+            ></mj-social-element>
+            <mj-social-element
+              href="https://www.instagram.com/creststudy_/"
+              src="https://res.cloudinary.com/dlrsg850c/image/upload/v1730151075/instagram_f6fdlg.png"
+            ></mj-social-element>
+            <mj-social-element
+              border-radius="6px"
+              href="https://www.linkedin.com/company/crest-study/"
+              src="https://res.cloudinary.com/dlrsg850c/image/upload/v1730151145/linkedin_gliayw.png"
+            ></mj-social-element>
+          </mj-social>
+        </mj-column>
+      </mj-group>
+    </mj-section>
+
+    <mj-section
+      background-color="#FBFCFC"
+      background-repeat="repeat"
+      background-size="auto"
+      padding="16px"
+      text-align="center"
+      border-radius="8px"
+    >
+      <mj-column>
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+        >
+          Hi {{studentName}},
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+        >
+       Thanks for creating a CrestStudy account – we're excited to have you here.
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+        >
+          To complete the setup of your new account, please use the One-Time
+          Password (OTP) below to verify your email address:
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#242428"
+          font-size="20px"
+          line-height="30px"
+          font-weight="700"
+        >
+          <strong>{{otp}}</strong>
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+        >
+          Kindly note that this One-Time Password (OTP) expires in
+          <strong>15 minutes.</strong>
+        </mj-text>
+     
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+        >
+          Thank you for choosing CrestStudy.
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+          padding-top="0px"
+        >
+          We look forward to helping you achieve your academic goals!
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+        >
+          Best,
+        </mj-text>
+
+        <mj-text
+          align="left"
+          font-family="Urbanist, sans-serif"
+          color="#14181B"
+          font-size="14px"
+          line-height="21px"
+          font-weight="400"
+          padding-top="0px"
+        >
+          CrestStudy Team.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section
+      background-repeat="repeat"
+      background-size="auto"
+      text-align="center"
+      padding-top="5px"
+    >
+      <mj-column>
+        <mj-text
+          align="center"
+          font-family="Urbanist, sans-serif"
+          font-size="14px"
+          line-height="18.2px"
+          font-weight="500"
+          color="#637A87"
+        >
+          Questions or FAQ? Contact us at
+          <a
+            href="mailto:contact@creststudy.com"
+            style="color: #048bdc"
+            target="_blank"
+            >contact@creststudy.com</a
+          >
+        </mj-text>
+
+        <mj-text
+          align="center"
+          font-family="Urbanist, sans-serif"
+          font-size="14px"
+          line-height="18.2px"
+          font-weight="600"
+          color="#637A87"
+        >
+          ©️ 2024 CrestStudy
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

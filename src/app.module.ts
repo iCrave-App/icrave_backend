@@ -9,6 +9,8 @@ import { AppService } from './app.service';
 import { CommonModule } from './common/common.module';
 import { UsersModule } from './users/users.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { NotificationsModule } from './notifications/notifications.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   controllers: [AppController],
@@ -33,8 +35,10 @@ import { ScheduleModule } from '@nestjs/schedule';
     }),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
+    AuthModule,
     UsersModule,
     CommonModule,
+    NotificationsModule
   ],
 })
 export class AppModule {}

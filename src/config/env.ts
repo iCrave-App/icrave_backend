@@ -15,6 +15,10 @@ export default () => ({
     smtpUsername: process.env.MAIL_SMTP_USERNAME,
     smtpPassword: process.env.MAIL_SMTP_PASSWORD,
   },
+  onesignal: {
+    appId: process.env.ONESIGNAL_APP_ID,
+    restApiKey: process.env.ONESIGNAL_REST_API_KEY
+  },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     apiKey: process.env.CLOUDINARY_API_KEY,

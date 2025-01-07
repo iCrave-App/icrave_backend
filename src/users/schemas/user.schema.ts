@@ -6,10 +6,10 @@ export type UserDocument = HydratedDocument<User>;
 
 @Schema({ versionKey: false, timestamps: true })
 export class User {
-  @Prop({ required: true })
+  @Prop({ required: false })
   firstName: string;
 
-  @Prop({ required: true })
+  @Prop({ required: false })
   lastName: string;
 
   @Prop({ trim: true })
@@ -19,10 +19,8 @@ export class User {
   password: string;
 
   @Prop({
-    required: true,
     trim: true,
     lowercase: true,
-    index: true,
     sparse: true,
     match: [/\S+@\S+\.\S+/, 'is invalid'],
   })
@@ -30,6 +28,9 @@ export class User {
 
   @Prop({ default: false })
   isEmailVerified: boolean;
+
+  @Prop({ default: false })
+  isPhoneVerified: boolean;
 
   @Prop({ type: String, enum: AccountType, default: AccountType.USER })
   accountType: AccountType;
@@ -43,11 +44,14 @@ export class User {
   @Prop({ type: String, trim: true })
   profilePic?: string;
 
-  @Prop({ type: String, trim: true })
-  phoneNumber?: string;
+  @Prop({ type: String, trim: true, unique: true })
+  phoneNumber: string;
 
-  @Prop({ type: String, trim: true, default: "NG" })
-  country: string;
+  @Prop({ type: String, trim: true })
+  countryCode: string;
+
+  @Prop({ type: String, trim: true })
+  partPhoneNumber: string;
 
   @Prop({ type: String, trim: true })
   gender?: string;
