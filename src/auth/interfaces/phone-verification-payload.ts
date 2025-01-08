@@ -4,3 +4,7 @@ export interface IPhoneVerificationPayload {
   phoneNumber: string;
   countryCode: string;
 }
+
+export interface IUserPhoneVerifiedEvent {
+  userId: string;
+}

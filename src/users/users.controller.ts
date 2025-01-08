@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
-import { UpdatePushTokenDto } from './dto';
+import { RTCTokenDto, UpdatePushTokenDto } from './dto';
 import { CompleteUserProfileDto } from './dto/complete-user-profile.dto';
 import { AccountType } from './enums/account-type.enum';
 import { UserDocument } from './schemas/user.schema';
@@ -27,6 +27,27 @@ export class UsersController {
   async getProfile(@CurrentUser() user: UserDocument) {
     const profile = await this.usersService.getUserProfile(user);
     return new SuccessResponse('Profile Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Get("/token")
+  async getToken(@CurrentUser() user: UserDocument) {
+    const profile = await this.usersService.getToken(user);
+    return new SuccessResponse('Token Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Get("/token/rtm")
+  async getRtmToken(@CurrentUser() user: UserDocument) {
+    const profile = await this.usersService.generateRtmToken(user);
+    return new SuccessResponse('RTM Token Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Get("/token/rtc")
+  async getRtcToken(@CurrentUser() user: UserDocument, @Query() payload: RTCTokenDto) {
+    const profile = await this.usersService.generateRtcToken(user, payload.receiverId);
+    return new SuccessResponse('RTC Token Fetched Successfully', profile);
   }
 
   @UseGuards(AccessTokenGuard)

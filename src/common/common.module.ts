@@ -5,6 +5,7 @@ import { HttpModule } from '@nestjs/axios';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule, BullModuleOptions } from '@nestjs/bull';
 import { CloudinaryService, TransactionHelperService } from './services';
+import { AgoraProvider } from './providers';
 
 @Module({
   imports: [
@@ -28,8 +29,8 @@ import { CloudinaryService, TransactionHelperService } from './services';
     HttpModule
   ],
   controllers: [],
-  providers: [CloudinaryService, TransactionHelperService],
-  exports: [CloudinaryService, TransactionHelperService]
+  providers: [CloudinaryService, TransactionHelperService, AgoraProvider],
+  exports: [CloudinaryService, TransactionHelperService, AgoraProvider]
 })
 
 export class CommonModule {

@@ -18,8 +18,8 @@ import { IUserVerifiedEvent } from './events/user-verified.event';
 import * as moment from 'moment';
 import { LoginPhoneDto, LoginUserDto, RegisterUserDto, ResendVerificationEmailDto, ResetPasswordDto, VerifyEmailDto, VerifyPhoneDto } from './dto';
 import { UsersService } from 'src/users/users.service';
-import { USER_CREATED_EVENT, USER_PHONE_SIGNIN_EVENT, USER_VERIFIED_EVENT } from 'src/common/constants';
-import { IPhoneVerificationPayload } from './interfaces/phone-verification-payload';
+import { USER_CREATED_EVENT, USER_PHONE_SIGNIN_EVENT, USER_PHONE_VERIFIED_EVENT, USER_VERIFIED_EVENT } from 'src/common/constants';
+import { IPhoneVerificationPayload, IUserPhoneVerifiedEvent } from './interfaces/phone-verification-payload';
 import { IEmailVerificationPayload } from './interfaces/email-verification-payload';
 import { IUserCreatedEvent } from './interfaces/user-created-event.interface';
 import { NotFoundError } from 'rxjs';
@@ -205,7 +205,7 @@ export class AuthService {
     // if (payload.verificationCode !== data.otp)
     //   throw new BadRequestException('Invalid Verification Code');
 
-    if (payload.verificationCode !== "123456")
+    if (data.otp !== "123456")
       throw new BadRequestException('Invalid Verification Code');
 
     let user = await this.usersService.findUser({ phoneNumber: payload.phoneNumber });
@@ -215,10 +215,15 @@ export class AuthService {
         phoneNumber: payload.phoneNumber, 
         countryCode: payload.countryCode,
         partPhoneNumber: payload.partPhoneNumber,
-        isEmailVerified: true
+        isPhoneVerified: true
       };
 
       user = await this.usersService.createUser(userPayload);
+
+      const event: IUserPhoneVerifiedEvent = {
+        userId: user._id.toString()
+      };
+      this.eventEmitter.emit(USER_PHONE_VERIFIED_EVENT, event);  
     }
 
     const tokens = await this.getTokens(user._id.toString(), user.email);

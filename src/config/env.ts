@@ -23,5 +23,14 @@ export default () => ({
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     apiKey: process.env.CLOUDINARY_API_KEY,
     apiSecret: process.env.CLOUDINARY_API_SECRET,
-  }
+  },
+  agora: {
+    orgName: process.env.AGORA_ORG_NAME,
+    baseUrl: process.env.AGORA_BASE_URL,
+    appName: process.env.AGORA_APP_NAME,
+    appID: process.env.AGORA_APP_ID,
+    appKey: process.env.AGORA_APP_KEY,
+    appCertificate: process.env.AGORA_APP_CERTIFICATE,
+    expirationTimeInSeconds: 3600
+  },
 });

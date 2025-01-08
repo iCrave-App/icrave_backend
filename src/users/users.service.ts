@@ -11,6 +11,8 @@ import mongoose, { FilterQuery } from 'mongoose';
 import { AccountStatus } from './enums';
 import { CompleteUserProfileDto, UpdatePushTokenDto } from './dto';
 import { TransactionHelperService } from 'src/common/services';
+import { AgoraProvider } from 'src/common/providers';
+import { generateAgoraChannelName, generateAgoraUid, generateAgoraUsername } from 'src/common/helpers/helpers';
 
 @Injectable()
 export class UsersService {
@@ -19,6 +21,7 @@ export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly transactionHelperService: TransactionHelperService,
+    private readonly agoraProvider: AgoraProvider,
   ) {}
 
   async createUser(createUserDto: Partial<UserDocument>) {
@@ -27,6 +30,49 @@ export class UsersService {
   
   async getUserProfile(user: UserDocument) {
     return await this.usersRepository.findById(user._id.toString());
+  }
+
+  async getToken(user: UserDocument) {
+    try {
+      let agoraUsername = user?.agoraUsername;
+      if(!user?.agoraUsername) {
+        agoraUsername = generateAgoraUsername();
+        await this.agoraProvider.createChatUser(agoraUsername);
+        await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername})
+      }
+    
+      return this.agoraProvider.generateUserToken(user.agoraUsername);
+    } catch (error) {
+      this.logger.error(error);
+      return null;
+    }
+  }
+
+  async generateRtcToken(user: UserDocument, receiverId: string) {
+    try {
+      if(user._id.toString() === receiverId) return null;
+      const channelName = generateAgoraChannelName(user._id.toString(), receiverId);
+      const uid = generateAgoraUid()
+      return this.agoraProvider.generateRtcToken(channelName, uid);
+    } catch (error) {
+      this.logger.error(error);
+      return null;
+    }
+  }
+
+  async generateRtmToken(user: UserDocument) {
+    try {
+      let agoraUsername = user?.agoraUsername;
+      if(!user?.agoraUsername) {
+        agoraUsername = generateAgoraUsername();
+        await this.agoraProvider.createChatUser(agoraUsername);
+        await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername })
+      }
+      return this.agoraProvider.generateRtmToken(agoraUsername);
+    } catch (error) {
+      this.logger.error(error);
+      return null;
+    }
   }
 
   async findById(id: string) {
@@ -91,15 +137,19 @@ export class UsersService {
   }
 
   async completeUserProfile(user: UserDocument, payload: CompleteUserProfileDto) {
-    if(user.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
-    const { firstName, lastName, dob, gender, objective, preferredDistance } = payload;
+    if(user?.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
+    const { firstName, lastName, dob, gender, objective, preferredDistance, email } = payload;
+
+    const agoraUsername = generateAgoraUsername();
 
     await this.transactionHelperService.runTransaction(
       async (session: mongoose.ClientSession) => {
+        await this.agoraProvider.createChatUser(agoraUsername);
   
         await this.usersRepository.updateOne({ _id: user._id }, { 
           hasCompletedProfile: true,
-          firstName, lastName, dob, gender, objective, preferredDistance
+          firstName, lastName, dob, gender, objective, preferredDistance, 
+          email, agoraUsername
         }, session);
       },
     );
