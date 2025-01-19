@@ -6,7 +6,7 @@ import {
 import { UserDocument } from '../schemas/user.schema';
 import { UsersRepository } from '../repositories';
 import mongoose, { FilterQuery } from 'mongoose';
-import { CompleteUserProfileDto, GetOnboardingQuestionDto, UpdatePushTokenDto } from '../dto';
+import { CompleteUserProfileDto, GetOnboardingQuestionDto, UpdateLocationDto, UpdatePushTokenDto } from '../dto';
 import { CloudinaryService, TransactionHelperService } from 'src/common/services';
 import { AgoraProvider } from 'src/common/providers';
 import { generateAgoraUsername } from 'src/common/helpers/helpers';
@@ -226,5 +226,10 @@ export class UserProfileService {
     if(payload?.category) filter = { ...filter, category: payload.category }
     const onboardingQuestions = await this.onboardingQuestionRepository.find(filter);
     return onboardingQuestions;
+  }
+
+  async updateLocation(user: UserDocument, payload: UpdateLocationDto) {
+    const location = { type: 'Point', coordinates: [payload.longitude, payload.latitude] };
+    await this.usersRepository.findOneAndUpdate({ _id: user._id }, { location });
   }
 }

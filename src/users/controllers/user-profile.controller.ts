@@ -1,15 +1,14 @@
-import { Body, Controller, Get, Post, Query, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { FileSystemStoredFile, FormDataRequest } from 'nestjs-form-data';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
-import { GetOnboardingQuestionDto } from '../dto';
+import { GetOnboardingQuestionDto, UpdateLocationDto } from '../dto';
 import { CompleteUserProfileDto } from '../dto/complete-user-profile.dto';
 import { AccountType } from '../enums/account-type.enum';
 import { UserDocument } from '../schemas/user.schema';
 import { UserProfileService } from '../services';
-import { FileInterceptor } from '@nestjs/platform-express'
 
 @Controller('users/profile')
 export class UserProfileController {
@@ -43,6 +42,14 @@ export class UserProfileController {
   async getOnboardingQuestions(@Query() payload: GetOnboardingQuestionDto) {
     const profile = await this.userProfileService.getOnboardingQuestions(payload);
     return new SuccessResponse('Onboarding Questions Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Patch("/location")
+  async updateLocation(@CurrentUser() user: UserDocument, @Body() payload: UpdateLocationDto) {
+    await this.userProfileService.updateLocation(user, payload)
+    return new SuccessResponse('Location Updated Successfully');
   }
 
   @Post("/seed")
