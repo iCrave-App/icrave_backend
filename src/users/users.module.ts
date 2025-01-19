@@ -2,19 +2,24 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UsersRepository } from './repositories';
 import { CommonModule } from 'src/common/common.module';
-import { User, UserSchema } from './schemas';
-import { UsersService } from './users.service';
-import { UsersController } from './users.controller';
+import { Interest, InterestSchema, OnboardingQuestion, OnboardingQuestionSchema, User, UserSchema } from './schemas';
+import { UsersService } from './services/users.service';
+import { UsersController, UserProfileController } from './controllers';
+import { InterestsRepository } from './repositories/interests.repository';
+import { OnboardingQuestionRepository } from './repositories/onboarding-question.repository';
+import { UserProfileService } from './services';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
-      { name: User.name, schema: UserSchema }
+      { name: User.name, schema: UserSchema },
+      { name: OnboardingQuestion.name, schema: OnboardingQuestionSchema },
+      { name: Interest.name, schema: InterestSchema },
     ]),
     CommonModule,
   ],
-  controllers: [UsersController],
-  providers: [UsersRepository, UsersService],
-  exports: [UsersRepository, UsersService],
+  controllers: [UsersController, UserProfileController],
+  providers: [UsersRepository, InterestsRepository, OnboardingQuestionRepository, UsersService, UserProfileService],
+  exports: [UsersRepository, UsersService, UserProfileService],
 })
 export class UsersModule {}

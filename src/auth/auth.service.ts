@@ -17,7 +17,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { IUserVerifiedEvent } from './events/user-verified.event';
 import * as moment from 'moment';
 import { LoginPhoneDto, LoginUserDto, RegisterUserDto, ResendVerificationEmailDto, ResetPasswordDto, VerifyEmailDto, VerifyPhoneDto } from './dto';
-import { UsersService } from 'src/users/users.service';
+import { UsersService } from 'src/users/services/users.service';
 import { USER_CREATED_EVENT, USER_PHONE_SIGNIN_EVENT, USER_PHONE_VERIFIED_EVENT, USER_VERIFIED_EVENT } from 'src/common/constants';
 import { IPhoneVerificationPayload, IUserPhoneVerifiedEvent } from './interfaces/phone-verification-payload';
 import { IEmailVerificationPayload } from './interfaces/email-verification-payload';
@@ -321,7 +321,6 @@ export class AuthService {
           lastName: googlePayload.family_name,
         };
 
-        if(googlePayload?.picture) userPayload.profilePic = googlePayload.picture;
     
         user = await this.usersService.createUser(userPayload);
 

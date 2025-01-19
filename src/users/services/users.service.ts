@@ -5,14 +5,15 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtPayload } from 'src/auth/interfaces/jwt-payload.interface';
-import { UserDocument } from './schemas/user.schema';
-import { UsersRepository } from './repositories';
+import { UserDocument } from '../schemas/user.schema';
+import { UsersRepository } from '../repositories';
 import mongoose, { FilterQuery } from 'mongoose';
-import { AccountStatus } from './enums';
-import { CompleteUserProfileDto, UpdatePushTokenDto } from './dto';
-import { TransactionHelperService } from 'src/common/services';
+import { AccountStatus } from '../enums';
+import { UpdatePushTokenDto } from '../dto';
+import { CloudinaryService, TransactionHelperService } from 'src/common/services';
 import { AgoraProvider } from 'src/common/providers';
 import { generateAgoraChannelName, generateAgoraUid, generateAgoraUsername } from 'src/common/helpers/helpers';
+import { ExceptionHelper } from 'src/common/helpers/error-handler';
 
 @Injectable()
 export class UsersService {
@@ -20,7 +21,6 @@ export class UsersService {
 
   constructor(
     private readonly usersRepository: UsersRepository,
-    private readonly transactionHelperService: TransactionHelperService,
     private readonly agoraProvider: AgoraProvider,
   ) {}
 
@@ -124,7 +124,7 @@ export class UsersService {
       return user;
     } catch (error) {
       this.logger.error(error);
-      throw new UnauthorizedException('Unathorized');
+      ExceptionHelper.handleException(error)
     }
   }
 
@@ -134,24 +134,5 @@ export class UsersService {
 
   async updatePushToken(user: UserDocument, payload: UpdatePushTokenDto) {
     await this.usersRepository.findOneAndUpdate({ _id: user._id }, { pushToken: payload.pushToken });
-  }
-
-  async completeUserProfile(user: UserDocument, payload: CompleteUserProfileDto) {
-    if(user?.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
-    const { firstName, lastName, dob, gender, objective, preferredDistance, email } = payload;
-
-    const agoraUsername = generateAgoraUsername();
-
-    await this.transactionHelperService.runTransaction(
-      async (session: mongoose.ClientSession) => {
-        await this.agoraProvider.createChatUser(agoraUsername);
-  
-        await this.usersRepository.updateOne({ _id: user._id }, { 
-          hasCompletedProfile: true,
-          firstName, lastName, dob, gender, objective, preferredDistance, 
-          email, agoraUsername
-        }, session);
-      },
-    );
   }
 }

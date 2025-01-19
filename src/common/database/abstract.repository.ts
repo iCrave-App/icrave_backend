@@ -98,7 +98,7 @@ export abstract class AbstractRepository<TDocument extends Document> {
   }
 
   async find(filterQuery: FilterQuery<TDocument> = {}) {
-    return await this.model.find(filterQuery, {}, { lean: true });
+    return await this.model.find(filterQuery, {});
   }
 
   async findOneAndDelete(filterQuery: FilterQuery<TDocument>) {

@@ -3,6 +3,7 @@ import { UploadApiErrorResponse, UploadApiResponse, v2 } from 'cloudinary';
 import { ConfigService } from '@nestjs/config';
 import toStream = require('buffer-to-stream');
 import * as fs from 'fs';
+import { FileSystemStoredFile } from 'nestjs-form-data';
 
 @Injectable()
 export class CloudinaryService {
@@ -29,7 +30,7 @@ export class CloudinaryService {
   }
 
   async uploadFile(
-    file: Express.Multer.File,
+    file: Express.Multer.File | FileSystemStoredFile, 
   ): Promise<UploadApiResponse | UploadApiErrorResponse> {
     return new Promise((resolve, reject) => {
       v2.uploader.upload(file.path, { resource_type: "auto" }, (error, result) => {
@@ -40,7 +41,7 @@ export class CloudinaryService {
     });
   }
 
-  async uploadMultipleFiles(files: Array<Express.Multer.File>) {
+  async uploadMultipleFiles(files: Array<Express.Multer.File> | FileSystemStoredFile[]) {
     let results = [];
     for (const file of files) {
       const result = await this.uploadFile(file);

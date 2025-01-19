@@ -11,6 +11,7 @@ import { UsersModule } from './users/users.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AuthModule } from './auth/auth.module';
+import { FileSystemStoredFile, NestjsFormDataModule } from 'nestjs-form-data'
 
 @Module({
   controllers: [AppController],
@@ -33,6 +34,7 @@ import { AuthModule } from './auth/auth.module';
       }),
       inject: [ConfigService],
     }),
+    NestjsFormDataModule.config({ storage: FileSystemStoredFile, isGlobal: true }),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuthModule,

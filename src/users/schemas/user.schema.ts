@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
-import { AccountStatus, AccountType } from '../enums';
+import { HydratedDocument, Types } from 'mongoose';
+import { AccountStatus, AccountType, Gender } from '../enums';
+import { IUserPicture, IOnboardingResponses, IUserMatchScore } from '../interfaces';
 
 export type UserDocument = HydratedDocument<User>;
 
@@ -41,8 +42,8 @@ export class User {
   @Prop({ type: String, select: false })
   refreshToken?: string;
 
-  @Prop({ type: String, trim: true })
-  profilePic?: string;
+  @Prop({ type: Array })
+  pictures: IUserPicture[];
 
   @Prop({ type: String, trim: true })
   phoneNumber: string;
@@ -53,14 +54,43 @@ export class User {
   @Prop({ type: String, trim: true })
   partPhoneNumber: string;
 
-  @Prop({ type: String, trim: true })
+  @Prop({ 
+    type: String, 
+    trim: true,  
+    lowercase: true,
+    index: true, 
+    enum: Gender 
+  })
   gender?: string;
 
-  @Prop({ type: Date })
+  @Prop({ type: Date, index: true  })
   dob?: Date;
 
   @Prop({ type: Date })
   lastLoginAt?: Date;
+
+  @Prop({ 
+    type: Date,
+    default: Date.now,
+    index: true // For activity-based matching
+  })
+  lastActive: Date;
+
+  @Prop({
+    type: {
+      type: String,
+      enum: ['Point'],
+      required: true
+    },
+    coordinates: {
+      type: [Number],
+      required: true
+    }
+  })
+  location: {
+    type: string;
+    coordinates: number[];
+  };
 
   @Prop({ type: String, trim: true })
   pushToken?: string;
@@ -74,12 +104,43 @@ export class User {
   @Prop({ type: Boolean, default: false })
   deleted: boolean;
 
-  @Prop({ type: Number })
+  @Prop({ type: Number, min: 1 })
   preferredDistance?: number;
 
   @Prop({ type: String, trim: true })
   objective?: string;
 
+  @Prop({ 
+    type: [{ type: Types.ObjectId, ref: 'Interest' }],
+    default: [],
+    index: true
+  })
+  interests: Types.ObjectId[];
+
+  @Prop({
+    type: [{
+      question: { type: Types.ObjectId, ref: 'OnboardingQuestion' },
+      answer: String,
+      category: String // Denormalized for faster querying
+    }],
+    default: []
+  })
+  onboardingResponses: IOnboardingResponses[];
+
+  @Prop({
+    type: [{
+      userId: { type: Types.ObjectId, ref: 'User' },
+      score: Number,
+      timestamp: Date
+    }],
+    select: false // Don't include in regular queries
+  })
+  matchScores?: IUserMatchScore[];
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+// Compound indexes for efficient querying
+UserSchema.index({ gender: 1, hasCompletedProfile: 1, lastActive: -1 });
+UserSchema.index({ location: '2dsphere' }); // Geospatial index for location-based matching
+UserSchema.index({ 'matchScores.score': -1 });

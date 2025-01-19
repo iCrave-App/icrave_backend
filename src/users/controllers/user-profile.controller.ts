@@ -1,0 +1,54 @@
+import { Body, Controller, Get, Post, Query, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileSystemStoredFile, FormDataRequest } from 'nestjs-form-data';
+import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { Roles } from 'src/common/decorators/roles.decorator';
+import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
+import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
+import { GetOnboardingQuestionDto } from '../dto';
+import { CompleteUserProfileDto } from '../dto/complete-user-profile.dto';
+import { AccountType } from '../enums/account-type.enum';
+import { UserDocument } from '../schemas/user.schema';
+import { UserProfileService } from '../services';
+import { FileInterceptor } from '@nestjs/platform-express'
+
+@Controller('users/profile')
+export class UserProfileController {
+  constructor(
+    private readonly userProfileService: UserProfileService,
+  ) {}
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("setup")
+  @FormDataRequest({ storage: FileSystemStoredFile })
+  async completeUserProfile(
+    @CurrentUser() user: UserDocument, 
+    @Body() data: CompleteUserProfileDto
+  ) {
+    const response = await this.userProfileService.completeUserProfile(user, data)
+    return new SuccessResponse('User Profile Completed Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Get("/interests")
+  async getInterests() {
+    const profile = await this.userProfileService.getInterests();
+    return new SuccessResponse('Interests Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Get("/onboarding-questions")
+  async getOnboardingQuestions(@Query() payload: GetOnboardingQuestionDto) {
+    const profile = await this.userProfileService.getOnboardingQuestions(payload);
+    return new SuccessResponse('Onboarding Questions Fetched Successfully', profile);
+  }
+
+  @Post("/seed")
+  async seedData() {
+    const profile = await this.userProfileService.seedDummyData()
+    return new SuccessResponse('Data Seeded Successfully', profile);
+  }
+}
+
