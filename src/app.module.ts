@@ -12,6 +12,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AuthModule } from './auth/auth.module';
 import { FileSystemStoredFile, NestjsFormDataModule } from 'nestjs-form-data'
+import { MatchModule } from './match/match.module';
 
 @Module({
   controllers: [AppController],
@@ -40,6 +41,7 @@ import { FileSystemStoredFile, NestjsFormDataModule } from 'nestjs-form-data'
     AuthModule,
     UsersModule,
     CommonModule,
+    MatchModule,
     NotificationsModule
   ],
 })

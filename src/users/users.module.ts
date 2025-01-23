@@ -20,6 +20,6 @@ import { UserProfileService } from './services';
   ],
   controllers: [UsersController, UserProfileController],
   providers: [UsersRepository, InterestsRepository, OnboardingQuestionRepository, UsersService, UserProfileService],
-  exports: [UsersRepository, UsersService, UserProfileService],
+  exports: [UsersRepository, InterestsRepository, OnboardingQuestionRepository, UsersService, UserProfileService],
 })
 export class UsersModule {}

@@ -1,0 +1,35 @@
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { Roles } from 'src/common/decorators/roles.decorator';
+import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
+import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
+import { AccountType } from 'src/users/enums';
+import { UserDocument } from 'src/users/schemas';
+import { FindMatchesDto, InteractWithPotentialMatchDto} from '../dto';
+import { MatchService } from '../services';
+
+@Controller('match')
+export class MatchController {
+  constructor(
+    private readonly matchService: MatchService,
+  ) {}
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Get("/potential")
+  async findMatches(
+    @CurrentUser() user: UserDocument,
+    @Query() payload: FindMatchesDto) {
+    const profile = await this.matchService.findMatches(user, payload);
+    return new SuccessResponse('Potential Matches Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("/interact")
+  async handleUserInteraction(@CurrentUser() user: UserDocument, @Body() payload: InteractWithPotentialMatchDto) {
+    await this.matchService.handleUserInteraction(user, payload)
+    return new SuccessResponse('Interacted With Potential Match Successfully');
+  }
+}
+

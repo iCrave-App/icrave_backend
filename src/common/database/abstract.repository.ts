@@ -54,8 +54,8 @@ export abstract class AbstractRepository<TDocument extends Document> {
     return document;
   }
 
-  async countDocuments() {
-    const count = await this.model.countDocuments();
+  async countDocuments(filterQuery: FilterQuery<TDocument> = {}) {
+    const count = await this.model.countDocuments(filterQuery);
     return count;
   }
 
@@ -99,6 +99,35 @@ export abstract class AbstractRepository<TDocument extends Document> {
 
   async find(filterQuery: FilterQuery<TDocument> = {}) {
     return await this.model.find(filterQuery, {});
+  }
+
+  async findWithOptions(
+    filterQuery: FilterQuery<TDocument> = {}, 
+    options: { skip?: number; limit?: number; distinct?: string } = {}
+  ): Promise<
+    TDocument[] | string[] // Adjust the type to handle the result of `distinct`
+  > {
+    const { skip, limit, distinct } = options;
+  
+    if (distinct) {
+      return await this.model.distinct(distinct, filterQuery).exec() as string[];
+    }
+  
+    // Otherwise, construct a regular query
+    let query = this.model.find(filterQuery);
+  
+    if (typeof skip === 'number') {
+      query = query.skip(skip);
+    }
+    if (typeof limit === 'number') {
+      query = query.limit(limit);
+    }
+  
+    return await query.exec();
+  }
+
+  async findWithDistinct(filterQuery: FilterQuery<TDocument> = {}, distinct: string){  
+      return await this.model.distinct(distinct, filterQuery).exec() as string[];
   }
 
   async findOneAndDelete(filterQuery: FilterQuery<TDocument>) {
