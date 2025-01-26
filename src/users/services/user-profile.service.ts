@@ -16,6 +16,9 @@ import { InterestsRepository } from '../repositories/interests.repository';
 import { Interest, OnboardingQuestion, OnboardingQuestionDocument } from '../schemas';
 import { OnboardingQuestionCategory } from '../enums';
 import { ExceptionHelper } from 'src/common/helpers/error-handler';
+import { IUserUpdateMatchStatEvent } from 'src/match/interfaces';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { UPDATE_USER_MATCH_STATS_EVENT } from 'src/common/constants';
 
 @Injectable()
 export class UserProfileService {
@@ -28,6 +31,7 @@ export class UserProfileService {
     private readonly cloudinaryService: CloudinaryService,
     private readonly transactionHelperService: TransactionHelperService,
     private readonly agoraProvider: AgoraProvider,
+    private eventEmitter: EventEmitter2
   ) {}
 
   async completeUserProfile(
@@ -36,7 +40,7 @@ export class UserProfileService {
   ) {
     try {
       if(user?.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
-      const { firstName, lastName, dob, gender, objective, interests, answers, preferredDistance, email, images = [] } = payload;
+      const { firstName, lastName, dob, gender, objective, interests, answers, preferredDistance, email, images = [], longitude, latitude, address } = payload;
 
       const agoraUsername = generateAgoraUsername();
 
@@ -92,10 +96,16 @@ export class UserProfileService {
             hasCompletedProfile: true, pictures, email, agoraUsername,
             firstName, lastName, dob, gender, objective, preferredDistance,
             interests: validInterests.map(i => i._id),
-            onboardingResponses: mappedAnswers
+            onboardingResponses: mappedAnswers, address,
+            location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }
           }, session);
         },
       );
+
+      const eventData: IUserUpdateMatchStatEvent = {
+        userId: user._id.toString(),
+      };
+      this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, eventData);
     } catch (error) {
       ExceptionHelper.handleException(error);
     }

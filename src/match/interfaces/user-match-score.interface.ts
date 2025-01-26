@@ -8,5 +8,5 @@ export interface IUserMatchScore {
 
 export interface IUserUpdateMatchStatEvent {
   userId: string;
-  targetUserId: string;
+  targetUserId?: string;
 }

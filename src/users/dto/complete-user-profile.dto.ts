@@ -55,4 +55,16 @@ export class CompleteUserProfileDto {
   @MaxFileSize(2e6, { each: true })
   @HasMimeType(['image/*'], { each: true })
   images: FileSystemStoredFile[];
+
+  @IsNumberString()
+  @IsNotEmpty()
+  longitude: string;
+
+  @IsNumberString()
+  @IsNotEmpty()
+  latitude: string;
+
+  @IsString()
+  @IsNotEmpty()
+  address: string;
 } 

@@ -28,8 +28,8 @@ export class MatchController {
   @Roles(AccountType.USER)
   @Post("/interact")
   async handleUserInteraction(@CurrentUser() user: UserDocument, @Body() payload: InteractWithPotentialMatchDto) {
-    await this.matchService.handleUserInteraction(user, payload)
-    return new SuccessResponse('Interacted With Potential Match Successfully');
+    const response = await this.matchService.handleUserInteraction(user, payload)
+    return new SuccessResponse('Interacted With Potential Match Successfully', response);
   }
 
   @UseGuards(AccessTokenGuard)

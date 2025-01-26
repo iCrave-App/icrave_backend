@@ -101,7 +101,7 @@ export class User {
   @Prop({ type: String, trim: true })
   agoraUsername?: string;
 
-  @Prop({ type: Boolean, default: true })
+  @Prop({ type: Boolean, default: false })
   hasCompletedProfile: boolean;
 
   @Prop({ type: Boolean, default: false })

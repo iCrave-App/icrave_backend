@@ -15,6 +15,7 @@ import { Gender } from 'src/users/enums';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { UPDATE_USER_MATCH_STATS_EVENT } from 'src/common/constants';
 import { IUserUpdateMatchStatEvent } from '../interfaces';
+import { UsersService } from 'src/users/services';
 
 @Injectable()
 export class MatchService {
@@ -22,6 +23,7 @@ export class MatchService {
 
   constructor(
     private readonly usersRepository: UsersRepository,
+    private readonly usersService: UsersService,
     private readonly userMatchRepository: UserMatchRepository,
     private readonly userBlockRepository: UserBlockRepository,
     private readonly userInteractionRepository: UserInteractionRepository,
@@ -281,9 +283,7 @@ export class MatchService {
         });
 
         if (mutualInteraction) {
-          // Create match
-          await Promise.all([
-            this.userInteractionRepository.updateMany(
+            await this.userInteractionRepository.updateMany(
               {
                 $or: [
                   { fromUserId: user._id, toUserId: targetUserId },
@@ -294,8 +294,11 @@ export class MatchService {
                 isMatch: true,
                 matchedAt: new Date()
               }
-            ),
-          ]);
+            );
+
+            const token = await this.usersService.generateRtmToken(user);
+
+            return { isMatch: true, token }
         }
       }
 
@@ -305,7 +308,7 @@ export class MatchService {
       };
       this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, eventData);
 
-      return interaction;
+      return { isMatch: false, token: null };
     } catch (error) {
       this.logger.error(error);
       ExceptionHelper.handleException(error);
@@ -356,8 +359,12 @@ export class MatchService {
   async handUserUpdateMatchStatEvent(event: IUserUpdateMatchStatEvent) {
     try {
       this.logger.log("handling UPDATE_USER_MATCH_STATS_EVENT")
-      await this.updateUserMatchScores(event.userId),
-      await this.updateUserMatchScores(event.targetUserId)
+      if(event.userId) {
+        await this.updateUserMatchScores(event.userId);
+      }
+      if(event.targetUserId) {
+        await this.updateUserMatchScores(event.targetUserId);
+      }
     } catch(error) {
       this.logger.error(error);
     }
