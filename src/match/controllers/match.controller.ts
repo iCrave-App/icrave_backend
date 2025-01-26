@@ -5,7 +5,7 @@ import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums';
 import { UserDocument } from 'src/users/schemas';
-import { FindMatchesDto, InteractWithPotentialMatchDto} from '../dto';
+import { FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto} from '../dto';
 import { MatchService } from '../services';
 
 @Controller('match')
@@ -16,7 +16,7 @@ export class MatchController {
 
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER)
-  @Get("/potential")
+  @Get("/potentials")
   async findMatches(
     @CurrentUser() user: UserDocument,
     @Query() payload: FindMatchesDto) {
@@ -30,6 +30,14 @@ export class MatchController {
   async handleUserInteraction(@CurrentUser() user: UserDocument, @Body() payload: InteractWithPotentialMatchDto) {
     await this.matchService.handleUserInteraction(user, payload)
     return new SuccessResponse('Interacted With Potential Match Successfully');
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("/block")
+  async blockUser(@CurrentUser() user: UserDocument, @Body() payload: UserBlockDto) {
+    const response = await this.matchService.toggleUserBlock(user, payload)
+    return new SuccessResponse(response.message);
   }
 }
 

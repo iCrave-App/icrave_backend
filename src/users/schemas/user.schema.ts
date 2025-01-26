@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 import { AccountStatus, AccountType, Gender } from '../enums';
-import { IUserPicture, IOnboardingResponses, IUserMatchScore } from '../interfaces';
+import { IUserPicture, IOnboardingResponses, IUserMatchScore, IOnboardingResponseModel } from '../interfaces';
 
 export type UserDocument = HydratedDocument<User>;
 
@@ -30,7 +30,7 @@ export class User {
   @Prop({ default: false })
   isEmailVerified: boolean;
 
-  @Prop({ default: false })
+  @Prop({ default: true })
   isPhoneVerified: boolean;
 
   @Prop({ type: String, enum: AccountType, default: AccountType.USER })
@@ -85,12 +85,15 @@ export class User {
     coordinates: {
       type: [Number],
       required: false
-    }
+    },
   })
   location: {
-    type: string;
-    coordinates: number[];
+    type: "Point";
+    coordinates: [number, number];
   };
+
+  @Prop({ type: String, trim: true, default: null })
+  address?: string;
 
   @Prop({ type: String, trim: true })
   pushToken?: string;
@@ -98,7 +101,7 @@ export class User {
   @Prop({ type: String, trim: true })
   agoraUsername?: string;
 
-  @Prop({ type: Boolean, default: false })
+  @Prop({ type: Boolean, default: true })
   hasCompletedProfile: boolean;
 
   @Prop({ type: Boolean, default: false })
@@ -125,7 +128,7 @@ export class User {
     }],
     default: []
   })
-  onboardingResponses: IOnboardingResponses[];
+  onboardingResponses: IOnboardingResponseModel[];
 
   @Prop({
     type: [{

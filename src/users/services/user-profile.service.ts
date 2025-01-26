@@ -3,14 +3,14 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { UserDocument } from '../schemas/user.schema';
+import { User, UserDocument } from '../schemas/user.schema';
 import { UsersRepository } from '../repositories';
 import mongoose, { FilterQuery } from 'mongoose';
 import { CompleteUserProfileDto, GetOnboardingQuestionDto, UpdateLocationDto, UpdatePushTokenDto } from '../dto';
 import { CloudinaryService, TransactionHelperService } from 'src/common/services';
 import { AgoraProvider } from 'src/common/providers';
 import { generateAgoraUsername } from 'src/common/helpers/helpers';
-import { IOnboardingResponses, IUserPicture } from '../interfaces';
+import { IOnboardingResponseModel, IOnboardingResponses, IUserPicture } from '../interfaces';
 import { OnboardingQuestionRepository } from '../repositories/onboarding-question.repository';
 import { InterestsRepository } from '../repositories/interests.repository';
 import { Interest, OnboardingQuestion, OnboardingQuestionDocument } from '../schemas';
@@ -71,19 +71,18 @@ export class UserProfileService {
         throw new BadRequestException("Invalid or missing onboarding questions");
       }
 
-      const mappedAnswers: IOnboardingResponses[] = answers.map((answer) => {
+      const mappedAnswers: IOnboardingResponseModel[] = answers.map((answer) => {
         const question = validQuestions.find((q) => q._id.toString() === answer.questionId.toString());
         if (!question) {
           throw new BadRequestException(`Invalid question ID: ${answer.questionId}`);
         }
 
         return {
-          questionId: question._id,
+          _id: question._id,
           answer: answer.answer,
           category: question.category || "Uncategorized", // Add category (fallback if undefined)
         };
       });
-      console.log(mappedAnswers)
 
       await this.transactionHelperService.runTransaction(
         async (session: mongoose.ClientSession) => {
@@ -229,7 +228,8 @@ export class UserProfileService {
   }
 
   async updateLocation(user: UserDocument, payload: UpdateLocationDto) {
-    const location = { type: 'Point', coordinates: [payload.longitude, payload.latitude] };
-    await this.usersRepository.findOneAndUpdate({ _id: user._id }, { location });
+    const { address, latitude, longitude  }  = payload;
+    const update: Partial<User> = { address, location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }};
+    await this.usersRepository.findOneAndUpdate({ _id: user._id }, update);
   }
 }

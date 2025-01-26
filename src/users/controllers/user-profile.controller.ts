@@ -54,8 +54,8 @@ export class UserProfileController {
 
   @Post("/seed")
   async seedData() {
-    const profile = await this.userProfileService.seedDummyData()
-    return new SuccessResponse('Data Seeded Successfully', profile);
+    // const profile = await this.userProfileService.seedDummyData()
+    return new SuccessResponse('Data Seeded Successfully');
   }
 }
 

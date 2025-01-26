@@ -15,7 +15,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     super(userMatchModel);
   }
 
-  async findMatches(userDoc: UserDocument, options: FindMatchesDto, 
+  async findMatchess(userDoc: UserDocument, options: FindMatchesDto, 
     blockedUsers: string[] = [], interactedUsers: string[] = []) {
     try {
       const pagination = getPaginationData(options);
@@ -124,6 +124,174 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       return await this.aggregateWithPagination(query as any, pagination);
     } catch (error) {
       throw new BadRequestException(error);
+    }
+  }
+
+  async findMatches(
+    userDoc: UserDocument,
+    options: FindMatchesDto,
+    blockedUsers: string[] = [],
+    interactedUsers: string[] = []
+  ) {
+    try {
+      const pagination = getPaginationData(options);
+      const {
+        maxDistance = 1000, // in kilometers
+        minAge = 18,
+        maxAge = 100,
+      } = options;
+  
+      const maxDateOfBirth = new Date();
+      maxDateOfBirth.setFullYear(maxDateOfBirth.getFullYear() - minAge);
+      
+      const minDateOfBirth = new Date();
+      minDateOfBirth.setFullYear(minDateOfBirth.getFullYear() - maxAge);
+  
+      const blockedAndInteractedIds = [
+        ...blockedUsers, 
+        ...interactedUsers,
+        userDoc._id.toString()
+      ].map(id => convertToObjectId(id.toString()));
+  
+      const userLongitude = userDoc.location.coordinates[0];
+      const userLatitude = userDoc.location.coordinates[1];
+  
+      const query = [
+        {
+          $match: {
+            userId: userDoc._id,
+            matchScore: { $gt: 0 },
+            matchUserId: { $nin: blockedAndInteractedIds }
+          }
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "matchUserId",
+            foreignField: "_id",
+            as: "matchProfile"
+          }
+        },
+        { $unwind: "$matchProfile" },
+        {
+          $match: {
+            "matchProfile.hasCompletedProfile": true,
+            "matchProfile.dob": {
+              $gt: minDateOfBirth,
+              $lt: maxDateOfBirth
+            }
+          }
+        },
+        {
+          $addFields: {
+            distance: {
+              $ceil: {
+                $multiply: [
+                  6371, // Earth's radius in km
+                  2,
+                  {
+                    $asin: {
+                      $sqrt: {
+                        $add: [
+                          {
+                            $multiply: [
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
+                                    2
+                                  ]
+                                }
+                              },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
+                                    2
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            $multiply: [
+                              { $cos: { $degreesToRadians: userLatitude } },
+                              { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
+                                    2
+                                  ]
+                                }
+                              },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
+                                    2
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            finalScore: {
+              $multiply: [
+                "$matchScore",
+                {
+                  $add: [
+                    1,
+                    { $multiply: ["$popularityBoost", 0.2] },
+                    { $multiply: ["$activityScore", 0.1] },
+                  ],
+                },
+              ],
+            },
+          }
+        },
+        {
+          $match: {
+            distance: { $lte: maxDistance }
+          }
+        },
+        {
+          $project: {
+            matchUserId: 1,
+            matchScore: 1,
+            interestOverlap: 1,
+            questionCompatibility: 1,
+            distance: 1,
+            profile: {
+              _id: "$matchProfile._id",
+              firstName: "$matchProfile.firstName",
+              lastName: "$matchProfile.lastName",
+              address: "$matchProfile.address",
+              pictures: "$matchProfile.pictures",
+              age: {
+                $floor: {
+                  $divide: [
+                    { $subtract: [new Date(), "$matchProfile.dob"] },
+                    365.25 * 24 * 60 * 60 * 1000,
+                  ],
+                },
+              },
+            }
+          }
+        },
+        { $sort: { finalScore: -1 } }
+      ];
+  
+      return await this.aggregateWithPagination(query as any, pagination);
+    } catch (error) {
+      this.logger.error('Error in findMatches', error);
+      throw new BadRequestException(error.message);
     }
   }
 

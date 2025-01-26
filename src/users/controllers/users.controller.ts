@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
@@ -70,5 +70,11 @@ export class UsersController {
   async updatePushToken(@CurrentUser() user: UserDocument, @Body() payload: UpdatePushTokenDto) {
     const profile = await this.usersService.updatePushToken(user, payload)
     return new SuccessResponse('Push Token Updated Successfully', profile);
+  }
+
+  @Post("/seed")
+  async seedData() {
+    // const profile = await this.usersService.seedDummyData()
+    return new SuccessResponse('Data Seeded Successfully');
   }
 }

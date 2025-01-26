@@ -1,8 +1,12 @@
-import { Prop, SchemaFactory } from '@nestjs/mongoose';
+import { Prop, SchemaFactory, Schema } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
 export type UserMatchDocument = HydratedDocument<UserMatch>;
 
+@Schema({
+  versionKey: false,
+  timestamps: true
+})
 export class UserMatch {
   @Prop({ type: Types.ObjectId, ref: 'User' })
   userId: Types.ObjectId;

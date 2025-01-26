@@ -9,8 +9,12 @@ import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { OnboardingQuestionRepository, UsersRepository } from 'src/users/repositories';
 import { UserDocument } from 'src/users/schemas';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { FindMatchesDto, InteractWithPotentialMatchDto } from '../dto';
-import { IOnboardingResponses } from 'src/users/interfaces';
+import { FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto } from '../dto';
+import { IOnboardingResponseModel } from 'src/users/interfaces';
+import { Gender } from 'src/users/enums';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { UPDATE_USER_MATCH_STATS_EVENT } from 'src/common/constants';
+import { IUserUpdateMatchStatEvent } from '../interfaces';
 
 @Injectable()
 export class MatchService {
@@ -23,6 +27,7 @@ export class MatchService {
     private readonly userInteractionRepository: UserInteractionRepository,
     private readonly onboardingQuestionRepository: OnboardingQuestionRepository,
     private readonly transactionHelperService: TransactionHelperService,
+    private eventEmitter: EventEmitter2
   ) {}
 
   async findMatches(userDoc: UserDocument, options: FindMatchesDto) {
@@ -60,6 +65,10 @@ export class MatchService {
     const interestScore = this.calculateInterestScore(user1, user2);
     const distanceScore = this.calculateDistanceScore(user1, user2);
 
+    // const questionScore = await this.calculateQuestionCompatibility(user1.onboardingResponses, user2.onboardingResponses);
+    // const popularityScore = await this.calculatePopularityScore(user2._id.toString());
+    // const activityScore = await this.calculateActivityScore(user2._id.toString());
+
     const [questionScore, popularityScore, activityScore] = await Promise.all([
       this.calculateQuestionCompatibility(user1.onboardingResponses, user2.onboardingResponses),
       this.calculatePopularityScore(user2._id.toString()),
@@ -80,19 +89,21 @@ export class MatchService {
   }
 
   private async calculateQuestionCompatibility(
-    responses1: IOnboardingResponses[],
-    responses2: IOnboardingResponses[]
+    responses1: IOnboardingResponseModel[],
+    responses2: IOnboardingResponseModel[]
   ): Promise<number> {
     let totalScore = 0;
     let totalWeight = 0;
 
+    const questions = await this.onboardingQuestionRepository.find({});
+
     for (const response1 of responses1) {
       const response2 = responses2.find(r => 
-        r.questionId.toString() === response1.questionId.toString()
+        r._id.toString() === response1._id.toString()
       );
 
       if (response2) {
-        const question = await this.onboardingQuestionRepository.findById(response1.questionId.toString());
+        const question = questions.find(x => x._id.toString() === response1._id.toString());
         const weight = question.weightage;
         totalWeight += weight;
 
@@ -128,7 +139,7 @@ export class MatchService {
     
     while (true) {
       const users = await this.usersRepository
-        .findWithOptions({ hasCompletedProfile: true }, { skip, limit: batchSize});
+        .findWithOptions({ hasCompletedProfile: true, location: { $ne: null } }, { skip, limit: batchSize});
 
       if (users.length === 0) break;
 
@@ -155,7 +166,7 @@ export class MatchService {
     const potentialMatches = await this.usersRepository.findWithOptions({
       _id: { $ne: userId },
       hasCompletedProfile: true,
-      // gender: user.preferredGender,
+      gender: user.gender === Gender.MALE ? Gender.FEMALE : Gender.MALE,
       location: {
         $near: {
           $geometry: user.location,
@@ -167,9 +178,10 @@ export class MatchService {
     const matchScores = await Promise.all(
       potentialMatches.map(async match => {
         const score = await this.calculateMatchScore(user, match);
+
         return {
-          userId: user._id,
-          matchUserId: match._id,
+          userId: convertToObjectId(user._id.toString()),
+          matchUserId: convertToObjectId(match._id.toString()),
           matchScore: score.total,
           interestOverlap: score.interestScore,
           questionCompatibility: score.questionScore,
@@ -179,7 +191,8 @@ export class MatchService {
     );
 
     // Use bulk operations for better performance
-    const bulkOps = matchScores.map(score => ({
+    const bulkOps = matchScores.map(score => {
+     return {
       updateOne: {
         filter: { 
           userId: score.userId,
@@ -187,9 +200,9 @@ export class MatchService {
         },
         update: { $set: score },
         upsert: true
-      }
-    }));
-
+      }}
+    });
+    
     await this.userMatchRepository.bulkWrite(bulkOps);
   }
 
@@ -239,56 +252,115 @@ export class MatchService {
   }
 
   async handleUserInteraction(user: UserDocument, payload: InteractWithPotentialMatchDto) {
-    const { interactionType } = payload;
-    // Check for blocks
-    const targetUserId  = convertToObjectId(payload.targetUserId);
+    try {
+      const { interactionType } = payload;
+      // Check for blocks
+      const targetUserId  = convertToObjectId(payload.targetUserId);
 
-    const isBlocked = await this.userBlockRepository.findOne({
-      $or: [
-        { blockedBy: user._id, blockedUser: targetUserId },
-        { blockedBy: targetUserId, blockedUser:  user._id }
-      ]
-    });
-    if (isBlocked) throw new Error('Cannot interact with blocked user');
+      const isBlocked = await this.userBlockRepository.findDoc({
+        $or: [
+          { blockedBy: user._id, blockedUser: targetUserId },
+          { blockedBy: targetUserId, blockedUser:  user._id }
+        ]
+      });
+      if (isBlocked) throw new Error('Cannot interact with blocked user');
 
-    // Create interaction
-    const interaction = await this.userInteractionRepository.create({
-      fromUserId: user._id,
-      toUserId: targetUserId,
-      interactionType
-    });
-
-    // Check for mutual like
-    if (interactionType === 'like' || interactionType === 'superlike') {
-      const mutualInteraction = await this.userInteractionRepository.findOne({
-        fromUserId: targetUserId,
-        toUserId: user._id,
-        interactionType: { $in: ['like', 'superlike'] }
+      // Create interaction
+      const interaction = await this.userInteractionRepository.create({
+        fromUserId: user._id,
+        toUserId: targetUserId,
+        interactionType
       });
 
-      if (mutualInteraction) {
-        // Create match
-        await Promise.all([
-          this.userInteractionRepository.updateMany(
-            {
-              $or: [
-                { fromUserId: user._id, toUserId: targetUserId },
-                { fromUserId: targetUserId, toUserId: user._id }
-              ]
-            },
-            {
-              isMatch: true,
-              matchedAt: new Date()
-            }
-          ),
-          // Update user stats
-          this.updateUserMatchScores(user._id.toString()),
-          this.updateUserMatchScores(targetUserId.toString())
-        ]);
-      }
-    }
+      // Check for mutual like
+      if (interactionType === 'like' || interactionType === 'superlike') {
+        const mutualInteraction = await this.userInteractionRepository.findDoc({
+          fromUserId: targetUserId,
+          toUserId: user._id,
+          interactionType: { $in: ['like', 'superlike'] }
+        });
 
-    return interaction;
+        if (mutualInteraction) {
+          // Create match
+          await Promise.all([
+            this.userInteractionRepository.updateMany(
+              {
+                $or: [
+                  { fromUserId: user._id, toUserId: targetUserId },
+                  { fromUserId: targetUserId, toUserId: user._id }
+                ]
+              },
+              {
+                isMatch: true,
+                matchedAt: new Date()
+              }
+            ),
+          ]);
+        }
+      }
+
+      const eventData: IUserUpdateMatchStatEvent = {
+        userId: user._id.toString(),
+        targetUserId: targetUserId.toString()
+      };
+      this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, eventData);
+
+      return interaction;
+    } catch (error) {
+      this.logger.error(error);
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  async toggleUserBlock(user: UserDocument, payload: UserBlockDto) {
+    try {
+      const { targetUserId, reason } = payload;
+      // Check for blocks
+      const _targetUserId  = convertToObjectId(payload.targetUserId);
+
+      await this.usersRepository.findOne({ _id: _targetUserId });
+
+      const existingBlock = await this.userBlockRepository.findDoc({
+        $or: [
+          { blockedBy: user._id, blockedUser: targetUserId },
+          { blockedBy: targetUserId, blockedUser:  user._id }
+        ]
+      });
+
+      if (existingBlock) {
+        await this.userBlockRepository.findOneAndDelete(existingBlock._id);
+        return { message: 'User unblocked successfully.' };
+      }
+
+      await this.userInteractionRepository.deleteMany({
+        $or: [
+          { fromUserId: user._id, toUserId: _targetUserId },
+          { fromUserId: _targetUserId, toUserId: user._id }
+        ]
+      });
+  
+      // Block the user if no block exists
+      await this.userBlockRepository.create({
+        blockedBy: user._id, reason,
+        blockedUser: _targetUserId,
+      });
+
+      return { message: 'User blocked successfully.' };
+    } catch (error) {
+      this.logger.error(error);
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  @OnEvent(UPDATE_USER_MATCH_STATS_EVENT)
+  async handUserUpdateMatchStatEvent(event: IUserUpdateMatchStatEvent) {
+    try {
+      this.logger.log("handling UPDATE_USER_MATCH_STATS_EVENT")
+      await this.updateUserMatchScores(event.userId),
+      await this.updateUserMatchScores(event.targetUserId)
+    } catch(error) {
+      this.logger.error(error);
+    }
   }
 
   // Block a user

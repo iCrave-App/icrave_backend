@@ -1,11 +1,15 @@
-import { IsNotEmpty, IsNumber } from "class-validator";
+import { IsNotEmpty, IsNumberString, IsString } from "class-validator";
 
 export class UpdateLocationDto {
-  @IsNumber()
+  @IsNumberString()
   @IsNotEmpty()
   longitude: string;
 
-  @IsNumber()
+  @IsNumberString()
   @IsNotEmpty()
   latitude: string;
+
+  @IsString()
+  @IsNotEmpty()
+  address: string;
 } 

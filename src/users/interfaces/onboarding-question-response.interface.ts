@@ -5,3 +5,9 @@ export interface IOnboardingResponses {
   answer: string;
   category: string;
 }
+
+export interface IOnboardingResponseModel {
+  _id: Types.ObjectId;
+  answer: string;
+  category: string;
+}

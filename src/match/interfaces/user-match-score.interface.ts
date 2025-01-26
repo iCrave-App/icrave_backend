@@ -5,3 +5,8 @@ export interface IUserMatchScore {
   score: number;
   timestamp: Date;
 }
+
+export interface IUserUpdateMatchStatEvent {
+  userId: string;
+  targetUserId: string;
+}
