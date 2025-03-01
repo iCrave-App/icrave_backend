@@ -13,6 +13,9 @@ export class User {
   @Prop({ required: false })
   lastName: string;
 
+  @Prop({ required: false, default: null })
+  bio?: string;
+
   @Prop({ trim: true })
   googleId: string;
 

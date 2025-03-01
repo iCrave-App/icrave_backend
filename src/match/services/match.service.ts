@@ -267,12 +267,19 @@ export class MatchService {
       });
       if (isBlocked) throw new Error('Cannot interact with blocked user');
 
-      // Create interaction
-      const interaction = await this.userInteractionRepository.create({
+      const existingInteraction = await this.userInteractionRepository.findDoc({
         fromUserId: user._id,
-        toUserId: targetUserId,
-        interactionType
+        toUserId: targetUserId
       });
+      
+      if (!existingInteraction) {
+          // Create interaction
+        const interaction = await this.userInteractionRepository.create({
+          fromUserId: user._id,
+          toUserId: targetUserId,
+          interactionType
+        });
+      }     
 
       // Check for mutual like
       if (interactionType === 'like' || interactionType === 'superlike') {
