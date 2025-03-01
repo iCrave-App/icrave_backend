@@ -40,7 +40,7 @@ export class UserProfileService {
   ) {
     try {
       if(user?.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
-      const { firstName, lastName, dob, gender, objective, interests, answers, preferredDistance, email, images = [], longitude, latitude, address } = payload;
+      const { firstName, dob, gender, objective, interests, answers, preferredDistance, email, images = [], longitude, latitude, address } = payload;
 
       const agoraUsername = generateAgoraUsername();
 
@@ -94,7 +94,7 @@ export class UserProfileService {
     
           await this.usersRepository.updateOne({ _id: user._id }, { 
             hasCompletedProfile: true, pictures, email, agoraUsername,
-            firstName, lastName, dob, gender, objective, preferredDistance,
+            firstName, dob, gender, objective, preferredDistance,
             interests: validInterests.map(i => i._id),
             onboardingResponses: mappedAnswers, address,
             location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }

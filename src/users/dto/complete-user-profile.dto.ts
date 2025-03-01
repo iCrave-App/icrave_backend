@@ -23,10 +23,6 @@ export class CompleteUserProfileDto {
   @IsNumberString()
   preferredDistance: number;
 
-  @IsString()
-  @IsNotEmpty()
-  lastName: string;
-
   @IsEnum(Gender)
   @IsNotEmpty()
   gender: Gender;
