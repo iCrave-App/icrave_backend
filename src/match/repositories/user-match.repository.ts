@@ -5,13 +5,20 @@ import { AbstractRepository } from 'src/common/database';
 import { convertToObjectId, getPaginationData } from 'src/common/helpers/helpers';
 import { UserDocument } from 'src/users/schemas';
 import { FindMatchesDto } from '../dto';
+import { InteractionType, MatchType } from '../enums';
 import { UserMatch, UserMatchDocument } from '../schemas';
+import { UserBlockRepository } from './user-block.repository';
+import { UserInteractionRepository } from './user-interaction.repository';
 
 @Injectable()
 export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
   protected readonly logger = new Logger(UserMatchRepository.name);
 
-  constructor(@InjectModel(UserMatch.name) userMatchModel: Model<UserMatchDocument>) {
+  constructor(
+    @InjectModel(UserMatch.name) userMatchModel: Model<UserMatchDocument>,
+    private readonly userInteractionRepository: UserInteractionRepository,
+    private readonly userBlockRepository: UserBlockRepository
+  ) {
     super(userMatchModel);
   }
 
@@ -127,7 +134,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     }
   }
 
-  async findMatches(
+  async findMatchez(
     userDoc: UserDocument,
     options: FindMatchesDto,
     blockedUsers: string[] = [],
@@ -295,6 +302,237 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     }
   }
 
+  async findMatches(
+    userDoc: UserDocument,
+    options: FindMatchesDto,
+    blockedUsers: string[] = [],
+  ) {
+    try {
+      const pagination = getPaginationData(options);
+      const {
+        maxDistance = 1000, // in kilometers
+        minAge = 18,
+        maxAge = 100,
+        matchType = MatchType.POTENTIAL // Default to potential matches
+      } = options;
+  
+      const maxDateOfBirth = new Date();
+      maxDateOfBirth.setFullYear(maxDateOfBirth.getFullYear() - minAge);
+  
+      const minDateOfBirth = new Date();
+      minDateOfBirth.setFullYear(minDateOfBirth.getFullYear() - maxAge);
+  
+      // Users to exclude (always include self)
+      const blockedIds = [...blockedUsers, userDoc._id.toString()].map(id => 
+        convertToObjectId(id.toString())
+      );
+        
+      // Get users the current user has interacted with (for excluding from potential matches)
+      const interactionsFromUser = await this.userInteractionRepository.findWithDistinct(
+        { fromUserId: userDoc._id },
+        'toUserId'
+      );
+  
+      const userLongitude = userDoc.location.coordinates[0];
+      const userLatitude = userDoc.location.coordinates[1];
+  
+      // Determine which IDs to include based on matchType
+      let includeIds = [];
+      let excludeIds = blockedIds;
+  
+      if (matchType === MatchType.MATCH) {
+        // Get matched users (users who have mutually matched with current user)
+        const matchedInteractions = await this.userInteractionRepository.find(
+          {
+            isMatch: true,
+            $or: [
+              { fromUserId: userDoc._id },
+              { toUserId: userDoc._id }
+            ]
+          }
+        );
+        
+        const matchedUserIds = matchedInteractions.map(interaction => 
+          interaction.fromUserId.toString() === userDoc._id.toString() 
+            ? interaction.toUserId.toString() 
+            : interaction.fromUserId.toString()
+        );
+        
+        // Only show matches
+        includeIds = matchedUserIds.map(id => convertToObjectId(id.toString()));
+      } else if (matchType === MatchType.LIKE) {
+         // Get users who have liked the current user but haven't matched
+        const likesReceived = await this.userInteractionRepository.findWithDistinct(
+          {
+            isMatch: false,
+            toUserId: userDoc._id,
+            interactionType: { $in: [InteractionType.LIKE, InteractionType.SUPER_LIKE] }
+          },
+          'fromUserId'
+        );
+
+        // Only show users who liked you but you haven't interacted with yet
+        includeIds = likesReceived.map(id => convertToObjectId(id.toString()));
+      } else {
+        // For potential matches, exclude users you've already interacted with
+        excludeIds = [
+          ...blockedIds, 
+          ...interactionsFromUser.map(id => convertToObjectId(id.toString()))
+        ];
+      }
+  
+      // Build the match condition
+      let matchUserIdCondition = {};
+      
+      if (matchType === MatchType.POTENTIAL) {
+        // For potential matches, just exclude the list
+        matchUserIdCondition = { matchUserId: { $nin: excludeIds } };
+      } else {
+        // For matches and likes, include only specific users
+        matchUserIdCondition = { matchUserId: { $in: includeIds } };
+      }
+  
+      const query = [
+        {
+          $match: {
+            userId: userDoc._id,
+            matchScore: { $gt: 0 },
+            ...matchUserIdCondition
+          }
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "matchUserId",
+            foreignField: "_id",
+            as: "matchProfile"
+          }
+        },
+        { $unwind: "$matchProfile" },
+        {
+          $match: {
+            "matchProfile.hasCompletedProfile": true,
+            "matchProfile.dob": {
+              $gt: minDateOfBirth,
+              $lt: maxDateOfBirth
+            }
+          }
+        },
+        {
+          $addFields: {
+            distance: {
+              $ceil: {
+                $multiply: [
+                  6371, // Earth's radius in km
+                  2,
+                  {
+                    $asin: {
+                      $sqrt: {
+                        $add: [
+                          {
+                            $multiply: [
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
+                                    2
+                                  ]
+                                }
+                              },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
+                                    2
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            $multiply: [
+                              { $cos: { $degreesToRadians: userLatitude } },
+                              { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
+                                    2
+                                  ]
+                                }
+                              },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
+                                    2
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            finalScore: {
+              $multiply: [
+                "$matchScore",
+                {
+                  $add: [
+                    1,
+                    { $multiply: ["$popularityBoost", 0.2] },
+                    { $multiply: ["$activityScore", 0.1] },
+                  ],
+                },
+              ],
+            },
+            matchType: { $literal: matchType }
+          }
+        },
+        {
+          $match: {
+            distance: { $lte: maxDistance }
+          }
+        },
+        {
+          $project: {
+            matchUserId: 1,
+            matchScore: 1,
+            interestOverlap: 1,
+            questionCompatibility: 1,
+            distance: 1,
+            matchType: 1,
+            profile: {
+              _id: "$matchProfile._id",
+              firstName: "$matchProfile.firstName",
+              bio: "$matchProfile.bio",
+              address: "$matchProfile.address",
+              pictures: "$matchProfile.pictures",
+              age: {
+                $floor: {
+                  $divide: [
+                    { $subtract: [new Date(), "$matchProfile.dob"] },
+                    365.25 * 24 * 60 * 60 * 1000,
+                  ],
+                },
+              }
+            }
+          }
+        },
+        { $sort: { finalScore: -1 } }
+      ];
+  
+      return await this.aggregateWithPagination(query as any, pagination);
+    } catch (error) {
+      this.logger.error('Error in findMatches', error);
+      throw new BadRequestException(error.message);
+    }
+  }
+  
   async bulkWrite(operations: any[]) {
     try {
       return this.model.bulkWrite(operations, { ordered: false }) as any;

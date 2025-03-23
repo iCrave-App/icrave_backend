@@ -48,7 +48,7 @@ export class CompleteUserProfileDto {
   @IsNotEmpty()
   @IsFiles()
   @ArrayMinSize(2)
-  @MaxFileSize(2e6, { each: true })
+  @MaxFileSize(5e6, { each: true })
   @HasMimeType(['image/*'], { each: true })
   images: FileSystemStoredFile[];
 

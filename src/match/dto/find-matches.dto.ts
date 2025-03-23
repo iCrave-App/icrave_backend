@@ -1,6 +1,7 @@
 import { Transform } from "class-transformer";
-import { IsNumber, IsNumberString, IsOptional, Max, Min } from "class-validator";
+import { IsEnum, IsNumber, IsOptional, Max, Min } from "class-validator";
 import { IFilterDto } from "src/common/dto";
+import { MatchType } from "../enums";
 
 export class FindMatchesDto extends IFilterDto {
   @IsOptional()
@@ -20,4 +21,8 @@ export class FindMatchesDto extends IFilterDto {
   @IsNumber()
   @Min(18)
   maxAge: number;
+
+  @IsOptional()
+  @IsEnum(MatchType)
+  matchType?: string;
 }

@@ -45,11 +45,11 @@ export class MatchService {
       }, 'blockedUser');
   
       // Get users already interacted with
-      const interactedUsers = await this.userInteractionRepository.findWithDistinct({
-        fromUserId: userId
-      }, 'toUserId');
+      // const interactedUsers = await this.userInteractionRepository.findWithDistinct({
+      //   fromUserId: userId
+      // }, 'toUserId');
   
-      const matches = await this.userMatchRepository.findMatches(userDoc, options, blockedUsers, interactedUsers)
+      const matches = await this.userMatchRepository.findMatches(userDoc, options, blockedUsers)
       return matches;
     } catch (error) {
       ExceptionHelper.handleException(error);
