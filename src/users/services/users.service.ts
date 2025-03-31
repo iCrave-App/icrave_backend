@@ -51,8 +51,8 @@ export class UsersService {
     try {
       if(user._id.toString() === receiverId) return null;
       const channelName = generateAgoraChannelName(user._id.toString(), receiverId);
-      const uid = generateAgoraUid()
-      return this.agoraProvider.generateRtcToken(channelName, uid);
+      const token = this.agoraProvider.generateRtcToken(channelName);
+      return { token, channelName };
     } catch (error) {
       this.logger.error(error);
       return null;
@@ -67,6 +67,7 @@ export class UsersService {
         await this.agoraProvider.createChatUser(agoraUsername);
         await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername })
       }
+      console.log("agoraUsername", agoraUsername)
       return this.agoraProvider.generateRtmToken(agoraUsername);
     } catch (error) {
       this.logger.error(error);

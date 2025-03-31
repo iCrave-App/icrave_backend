@@ -46,7 +46,7 @@ export const generateAgoraUsername = (prefix = 'user') => {
 export const generateAgoraChannelName = (callerId: string, calleeId: string, context = 'call') => {
   const channelPrefix = context ? `${context}_` : '';
   const sortedIds = [callerId, calleeId].sort();
-  return `${channelPrefix}channel_${sortedIds[0]}_${sortedIds[1]}_${Date.now()}`;
+  return `${channelPrefix}c_${sortedIds[0]}_${sortedIds[1]}`;
 }
 
 export const generateAgoraUid = () => {

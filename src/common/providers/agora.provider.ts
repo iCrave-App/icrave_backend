@@ -2,7 +2,7 @@ import { HttpService } from "@nestjs/axios";
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import crypto from 'crypto';
 import { ConfigService } from "@nestjs/config";
-import { RtcTokenBuilder, RtmTokenBuilder, RtcRole, RtmRole } from 'agora-access-token';
+import { RtcTokenBuilder, RtmTokenBuilder, RtcRole } from 'agora-token';
 import * as agoraToken from 'agora-token'
 import { IAgoraCreateUserResponse } from "../interfaces";
 const { ChatTokenBuilder } = agoraToken;
@@ -31,10 +31,7 @@ export class AgoraProvider {
 
   public generateRtcToken(channelName: string, uid: number = 0) {
     try {
-      const currentTimestamp = Math.floor(Date.now() / 1000)
-      const privilegeExpiredTs = currentTimestamp + this.expirationTimeInSeconds;
-
-      const token = RtcTokenBuilder.buildTokenWithUid(this.appID, this.appCertificate, channelName, uid, RtcRole.PUBLISHER, privilegeExpiredTs);
+      const token = RtcTokenBuilder.buildTokenWithUid(this.appID, this.appCertificate, channelName, uid, RtcRole.PUBLISHER, this.expirationTimeInSeconds, this.expirationTimeInSeconds);
       return token;
     } catch (err) {
       this.logger.error(err);
@@ -70,12 +67,9 @@ export class AgoraProvider {
     return `${prefix}_${randomString}_${timestamp}`;
   };
 
-  generateRtmToken(account: string) {
+  generateRtmToken(userId: string) {
     try {
-      const currentTimestamp = Math.floor(Date.now() / 1000)
-      const privilegeExpiredTs = currentTimestamp + this.expirationTimeInSeconds;
-
-      const token = RtmTokenBuilder.buildToken(this.appID, this.appCertificate, account, RtmRole.Rtm_User, privilegeExpiredTs);
+      const token = RtmTokenBuilder.buildToken(this.appID, this.appCertificate, userId, this.expirationTimeInSeconds);
       return token;
     } catch (err) {
       this.logger.error(err);
