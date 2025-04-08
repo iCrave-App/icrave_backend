@@ -101,7 +101,7 @@ export class User {
   @Prop({ type: String, trim: true })
   pushToken?: string;
   
-  @Prop({ type: String, trim: true })
+  @Prop({ type: String, trim: true, default: null })
   agoraUsername?: string;
 
   @Prop({ type: Boolean, default: false })

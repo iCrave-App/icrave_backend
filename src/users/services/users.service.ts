@@ -67,8 +67,22 @@ export class UsersService {
         await this.agoraProvider.createChatUser(agoraUsername);
         await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername })
       }
-      console.log("agoraUsername", agoraUsername)
-      return this.agoraProvider.generateRtmToken(agoraUsername);
+      return this.agoraProvider.generateUserToken(agoraUsername);
+    } catch (error) {
+      this.logger.error(error);
+      return null;
+    }
+  }
+
+  async generateMultipleAgoraToken(user: UserDocument) {
+    try {
+      const users = await this.usersRepository.find({});
+      
+      for (let user of users) {
+        const agoraUsername = generateAgoraUsername();
+        await this.agoraProvider.createChatUser(agoraUsername);
+        await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername }) 
+      }
     } catch (error) {
       this.logger.error(error);
       return null;
