@@ -510,6 +510,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
               _id: "$matchProfile._id",
               firstName: "$matchProfile.firstName",
               bio: "$matchProfile.bio",
+              agoraUsername: "$matchProfile.agoraUsername",
               address: "$matchProfile.address",
               pictures: "$matchProfile.pictures",
               age: {
