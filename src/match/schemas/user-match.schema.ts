@@ -8,10 +8,10 @@ export type UserMatchDocument = HydratedDocument<UserMatch>;
   timestamps: true
 })
 export class UserMatch {
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: Types.ObjectId, ref: 'User', index: true  })
   userId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: Types.ObjectId, ref: 'User', index: true })
   matchUserId: Types.ObjectId;
 
   @Prop({ type: Number, index: true })

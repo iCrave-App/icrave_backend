@@ -18,7 +18,8 @@ export class UserInteraction {
   @Prop({ 
     type: String, 
     enum: InteractionType,
-    required: true 
+    required: true,
+    index: true 
   })
   interactionType: string;
 

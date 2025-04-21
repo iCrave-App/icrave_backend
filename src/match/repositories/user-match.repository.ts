@@ -310,7 +310,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     try {
       const pagination = getPaginationData(options);
       const {
-        maxDistance = 1000, // in kilometers
+        maxDistance = 100000, // in kilometers
         minAge = 18,
         maxAge = 100,
         matchType = MatchType.POTENTIAL // Default to potential matches
@@ -351,7 +351,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
             ]
           }
         );
-        
+
         const matchedUserIds = matchedInteractions.map(interaction => 
           interaction.fromUserId.toString() === userDoc._id.toString() 
             ? interaction.toUserId.toString() 
