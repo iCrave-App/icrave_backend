@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { ConfigService } from "@nestjs/config";
 import { RtcTokenBuilder, RtmTokenBuilder, RtcRole } from 'agora-token';
 import * as agoraToken from 'agora-token'
-import { IAgoraCreateUserResponse } from "../interfaces";
+import { IAgoraCreateChatGroupRequest, IAgoraCreateChatGroupResponse, IAgoraCreateUserResponse, IAgoraDeleteChatGroupResponse, IAgoraEditChatGroupResponse, IAgoraChatGroupUserResponse, IAgoraUpdateChatGroupRequest } from "../interfaces";
 const { ChatTokenBuilder } = agoraToken;
 
 @Injectable()
@@ -92,6 +92,113 @@ export class AgoraProvider {
         url: baseUrl,
         method: 'POST',
         data: payload,
+        headers: headers
+      });
+      return data;
+    } catch (err) {
+      this.logger.error(err);
+      throw new BadRequestException(err);
+    }
+  }
+
+  async createChatGroup(payload: IAgoraCreateChatGroupRequest) {
+    try {
+      const token = this.generateAppToken();
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups`;
+      const { data } = await this.httpService.axiosRef<IAgoraCreateChatGroupResponse>({
+        url: baseUrl,
+        method: 'POST',
+        data: payload,
+        headers: headers
+      });
+      return data;
+    } catch (err) {
+      this.logger.error(err);
+      throw new BadRequestException(err);
+    }
+  }
+
+  async editChatGroup(groupId: string, payload: IAgoraUpdateChatGroupRequest) {
+    try {
+      const token = this.generateAppToken();
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}`;
+      const { data } = await this.httpService.axiosRef<IAgoraEditChatGroupResponse>({
+        url: baseUrl,
+        method: 'PUT',
+        data: payload,
+        headers: headers
+      });
+      return data;
+    } catch (err) {
+      this.logger.error(err);
+      throw new BadRequestException(err);
+    }
+  }
+
+  async deleteChatGroup(groupId: string) {
+    try {
+      const token = this.generateAppToken();
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}`;
+      const { data } = await this.httpService.axiosRef<IAgoraDeleteChatGroupResponse>({
+        url: baseUrl,
+        method: 'DELETE',
+        headers: headers
+      });
+      return data;
+    } catch (err) {
+      this.logger.error(err);
+      throw new BadRequestException(err);
+    }
+  }
+  
+  async removeChatGroupMember(groupId: string, username: string) {
+    try {
+      const token = this.generateAppToken();
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}/users/${username}`;
+      const { data } = await this.httpService.axiosRef<IAgoraChatGroupUserResponse>({
+        url: baseUrl,
+        method: 'DELETE',
+        headers: headers
+      });
+      return data;
+    } catch (err) {
+      this.logger.error(err);
+      throw new BadRequestException(err);
+    }
+  }
+
+  async addChatGroupMember(groupId: string, username: string) {
+    try {
+      const token = this.generateAppToken();
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}/users/${username}`;
+      const { data } = await this.httpService.axiosRef<IAgoraChatGroupUserResponse>({
+        url: baseUrl,
+        method: 'POST',
         headers: headers
       });
       return data;

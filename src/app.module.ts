@@ -13,6 +13,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AuthModule } from './auth/auth.module';
 import { FileSystemStoredFile, NestjsFormDataModule } from 'nestjs-form-data'
 import { MatchModule } from './match/match.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   controllers: [AppController],
@@ -42,7 +43,8 @@ import { MatchModule } from './match/match.module';
     UsersModule,
     CommonModule,
     MatchModule,
-    NotificationsModule
+    NotificationsModule,
+    ChatModule
   ],
 })
 export class AppModule {}

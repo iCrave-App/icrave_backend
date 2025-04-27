@@ -45,6 +45,11 @@ export abstract class AbstractRepository<TDocument extends Document> {
     return document;
   }
 
+  async findRawDoc(filterQuery: FilterQuery<TDocument>) {
+    const document = await this.model.findOne(filterQuery, {});
+    return document;
+  }
+
   async findById(id: string) {
     const document = await this.model.findById(id);
     if (!document) {
@@ -85,7 +90,7 @@ export abstract class AbstractRepository<TDocument extends Document> {
     session = null
   ) {
     const sessionOption = session ? { session } : {};
-     await this.model.updateOne(filterQuery, update, { ...sessionOption });
+    await this.model.updateOne(filterQuery, update, { ...sessionOption });
   }
 
   async updateMany(
@@ -137,7 +142,6 @@ export abstract class AbstractRepository<TDocument extends Document> {
       throw new NotFoundException('Document not found.');
     }
   }
-
 
   async deleteMany(filterQuery: FilterQuery<TDocument>, session = null) {
     const sessionOption = session ? { session } : {};

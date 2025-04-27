@@ -2,12 +2,12 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import mongoose, { FilterQuery } from 'mongoose';
 import { IFilterDto } from 'src/common/dto/filter.dto';
-import { UserDocument } from '../users/schemas/user.schema';
-import { CreateMessageDto, GetConversationInfoDto } from './dto';
-import { IChatSystemMessage, IConversationResult, ICreateConversation } from './interfaces';
-import { ConversationRepository, MessageRepository } from './repositories';
-import { ConversationDocument, MessageDocument } from './schemas';
-import { convertToObjectId } from '../common/helpers/helpers';
+import { UserDocument } from '../../users/schemas/user.schema';
+import { CreateMessageDto, GetConversationInfoDto } from '../dto';
+import { IChatSystemMessage, IConversationResult, ICreateConversation } from '../interfaces';
+import { ConversationRepository, MessageRepository } from '../repositories';
+import { ConversationDocument, MessageDocument } from '../schemas';
+import { convertToObjectId } from '../../common/helpers/helpers';
 import { TransactionHelperService } from 'src/common/services';
 
 @Injectable()

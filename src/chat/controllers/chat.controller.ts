@@ -6,8 +6,8 @@ import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums/account-type.enum';
 import { UserDocument } from 'src/users/schemas/user.schema';
-import { ChatService } from './chat.service';
-import { CreateMessageDto, GetConversationInfoDto } from './dto'
+import { ChatService } from '../services/chat.service';
+import { CreateMessageDto, GetConversationInfoDto } from '../dto'
 
 @Controller('chat')
 export class ChatController {
