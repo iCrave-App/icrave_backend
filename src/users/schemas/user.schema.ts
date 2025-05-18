@@ -123,6 +123,13 @@ export class User {
   })
   interests: Types.ObjectId[];
 
+  @Prop({ 
+    type: [{ type: Types.ObjectId, ref: 'PhysicalAppearance' }],
+    default: [],
+    index: true
+  })
+  physicalAppearance: Types.ObjectId[];
+
   @Prop({
     type: [{
       question: { type: Types.ObjectId, ref: 'OnboardingQuestion' },

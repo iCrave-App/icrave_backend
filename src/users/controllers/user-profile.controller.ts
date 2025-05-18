@@ -4,7 +4,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
-import { GetOnboardingQuestionDto, UpdateLocationDto } from '../dto';
+import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto } from '../dto';
 import { CompleteUserProfileDto } from '../dto/complete-user-profile.dto';
 import { AccountType } from '../enums/account-type.enum';
 import { UserDocument } from '../schemas/user.schema';
@@ -34,6 +34,14 @@ export class UserProfileController {
   async getInterests() {
     const profile = await this.userProfileService.getInterests();
     return new SuccessResponse('Interests Fetched Successfully', profile);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Get("/physical-appearances")
+  async getPhysicalAppearances(@Query() payload: GetPhysicalAppearanceDto) {
+    const result = await this.userProfileService.getPhysicalAppearances(payload);
+    return new SuccessResponse('Physical Appearances Fetched Successfully', result);
   }
 
   @UseGuards(AccessTokenGuard)

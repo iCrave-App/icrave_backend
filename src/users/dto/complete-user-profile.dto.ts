@@ -40,6 +40,13 @@ export class CompleteUserProfileDto {
 
   @IsNotEmpty()
   @IsArray()
+  @ArrayMinSize(2)
+  @IsMongoId({ each: true })
+  @Type(() => Types.ObjectId)
+  physicalAppearance?: Types.ObjectId[];
+
+  @IsNotEmpty()
+  @IsArray()
   @ArrayMinSize(5)
   @ValidateNested({ each: true })
   @Type(() => OnboardingResponseDto)

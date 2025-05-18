@@ -4,17 +4,17 @@ import {
   Logger,
 } from '@nestjs/common';
 import { User, UserDocument } from '../schemas/user.schema';
-import { UsersRepository } from '../repositories';
+import { PhysicalAppearanceRepository, UsersRepository } from '../repositories';
 import mongoose, { FilterQuery } from 'mongoose';
-import { CompleteUserProfileDto, GetOnboardingQuestionDto, UpdateLocationDto, UpdatePushTokenDto } from '../dto';
+import { CompleteUserProfileDto, GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto } from '../dto';
 import { CloudinaryService, TransactionHelperService } from 'src/common/services';
 import { AgoraProvider } from 'src/common/providers';
 import { generateAgoraUsername } from 'src/common/helpers/helpers';
-import { IOnboardingResponseModel, IOnboardingResponses, IUserPicture } from '../interfaces';
+import { IOnboardingResponseModel, IUserPicture } from '../interfaces';
 import { OnboardingQuestionRepository } from '../repositories/onboarding-question.repository';
 import { InterestsRepository } from '../repositories/interests.repository';
-import { Interest, OnboardingQuestion, OnboardingQuestionDocument } from '../schemas';
-import { OnboardingQuestionCategory } from '../enums';
+import { Interest, OnboardingQuestion, OnboardingQuestionDocument, PhysicalAppearanceDocument } from '../schemas';
+import { Gender, OnboardingQuestionCategory, PhysicalAppearanceCategory } from '../enums';
 import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { IUserUpdateMatchStatEvent } from 'src/match/interfaces';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -28,6 +28,7 @@ export class UserProfileService {
     private readonly usersRepository: UsersRepository,
     private readonly onboardingQuestionRepository: OnboardingQuestionRepository,
     private readonly interestsRepository: InterestsRepository,
+    private readonly physicalAppearanceRepository: PhysicalAppearanceRepository,
     private readonly cloudinaryService: CloudinaryService,
     private readonly transactionHelperService: TransactionHelperService,
     private readonly agoraProvider: AgoraProvider,
@@ -40,7 +41,7 @@ export class UserProfileService {
   ) {
     try {
       if(user?.hasCompletedProfile) throw new BadRequestException("Profile Completed Already");
-      const { firstName, dob, gender, objective, interests, answers, preferredDistance, email, images = [], longitude, latitude, address } = payload;
+      const { firstName, dob, gender, objective, interests, physicalAppearance, answers, preferredDistance, email, images = [], longitude, latitude, address } = payload;
 
       const agoraUsername = generateAgoraUsername();
 
@@ -65,6 +66,15 @@ export class UserProfileService {
       if (validInterests.length < 5) {
         throw new BadRequestException("At least 5 valid interests are required");
       }
+
+      const validPhysicalAppearance = await this.physicalAppearanceRepository.find({
+        _id: { $in: physicalAppearance },
+        isActive: true,
+      });
+  
+      if (validPhysicalAppearance.length < 2) {
+        throw new BadRequestException("At least 2 valid physical appeareance attribute are required");
+      }
       
       const questionIds = answers.map((answer) => answer.questionId);
       const validQuestions = await this.onboardingQuestionRepository.find({
@@ -88,14 +98,17 @@ export class UserProfileService {
         };
       });
 
+      let result = null;
+
       await this.transactionHelperService.runTransaction(
         async (session: mongoose.ClientSession) => {
           await this.agoraProvider.createChatUser(agoraUsername);
-    
-          await this.usersRepository.updateOne({ _id: user._id }, { 
+     
+          result = await this.usersRepository.findOneAndUpdate({ _id: user._id }, { 
             hasCompletedProfile: true, pictures, email, agoraUsername,
             firstName, dob, gender, objective, preferredDistance,
             interests: validInterests.map(i => i._id),
+            physicalAppearance: validPhysicalAppearance.map(i => i._id),
             onboardingResponses: mappedAnswers, address,
             location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }
           }, session);
@@ -106,6 +119,8 @@ export class UserProfileService {
         userId: user._id.toString(),
       };
       this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, eventData);
+
+      return result;
     } catch (error) {
       ExceptionHelper.handleException(error);
     }
@@ -118,6 +133,13 @@ export class UserProfileService {
         options: ["I don't drink", "Occasionally", "Socially on weekends", "Most nights", "Sober Curious", "Sober"],
         category: OnboardingQuestionCategory.LIFESTYLE,
         weightage: 7,
+        isMandatory: true,
+      },
+      {
+        question: "Date Type and Settings",
+        options: ["Causal Coffee", "Fancy Dinner", "Outdoor Activity", "Virtual Date", "In-Person", "Weekend", "Weekday"],
+        category: OnboardingQuestionCategory.DATE_TYPE,
+        weightage: 6,
         isMandatory: true,
       },
       {
@@ -223,11 +245,120 @@ export class UserProfileService {
     ];
 
     await this.interestsRepository.insertMany(interests);
+
+    const physicalAppearances = [
+      // Female body types
+      { name: "Petite", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Slim", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Athletic", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Curvy", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Plus Sized", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Hourglass", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Pear", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Apple", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Rectangle", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      
+      // Male body types
+      { name: "Slim", gender: Gender.MALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Athletic", gender: Gender.MALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Muscular", gender: Gender.MALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Stocky", gender: Gender.MALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Soft Build", gender: Gender.MALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      { name: "Balanced", gender: Gender.MALE, category: PhysicalAppearanceCategory.BODY_TYPE },
+      
+      // Height (shared)
+      { name: "Short", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.HEIGHT },
+      { name: "Average", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.HEIGHT },
+      { name: "Tall", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.HEIGHT },
+      { name: "Long Legs", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.HEIGHT },
+      { name: "Short", gender: Gender.MALE, category: PhysicalAppearanceCategory.HEIGHT },
+      { name: "Average", gender: Gender.MALE, category: PhysicalAppearanceCategory.HEIGHT },
+      { name: "Tall", gender: Gender.MALE, category: PhysicalAppearanceCategory.HEIGHT },
+      
+      // Complexion
+      { name: "Fair Complexion", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Brown Skin", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Smooth", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Freckled", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Tan", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Glowing", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Deep", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Fair Complexion", gender: Gender.MALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      { name: "Dark Skin", gender: Gender.MALE, category: PhysicalAppearanceCategory.COMPLEXION },
+      
+      // Style
+      { name: "Casual", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Elegant", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Trendy", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Sporty", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Edgy", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Minimalist", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Chic", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Glamorous", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.STYLE },
+      
+      { name: "Streetwear", gender: Gender.MALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Classic", gender: Gender.MALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Casual", gender: Gender.MALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Formal", gender: Gender.MALE, category: PhysicalAppearanceCategory.STYLE },
+      { name: "Trendy", gender: Gender.MALE, category: PhysicalAppearanceCategory.STYLE },
+      
+      // Features
+      { name: "Clean-Shaved", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Stubble", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Beard", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Moustache", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Abs", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Broad Shoulders", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Defined Waist", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Tattoos", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Piercings", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Tattoos", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+      { name: "Piercings", gender: Gender.MALE, category: PhysicalAppearanceCategory.FEATURES },
+    
+      // Build/Physique
+      { name: "Fit", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BUILD },
+      { name: "Toned", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BUILD },
+      { name: "Muscular", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.BUILD },
+      { name: "Toned", gender: Gender.MALE, category: PhysicalAppearanceCategory.BUILD },
+      { name: "Lean", gender: Gender.MALE, category: PhysicalAppearanceCategory.BUILD },
+      { name: "Bulked Up", gender: Gender.MALE, category: PhysicalAppearanceCategory.BUILD },
+      { name: "Strong", gender: Gender.MALE, category: PhysicalAppearanceCategory.BUILD },
+    
+      // Demeanor/Presence
+      { name: "Confident", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      { name: "Relaxed", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      { name: "Graceful", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      { name: "Poised", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      { name: "Commanding", gender: Gender.MALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      { name: "Calm", gender: Gender.MALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      { name: "Lively", gender: Gender.MALE, category: PhysicalAppearanceCategory.DEMEANOR },
+      
+      // Aesthetics
+      { name: "Natural Look", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Bold Makeup", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Minimal Makeup", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Light Scent", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Fragrance", gender: Gender.FEMALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Light Scent", gender: Gender.MALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Fragrance", gender: Gender.MALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Deep Tone", gender: Gender.MALE, category: PhysicalAppearanceCategory.AESTHETICS },
+      { name: "Soft Tone", gender: Gender.MALE, category: PhysicalAppearanceCategory.AESTHETICS }
+    ];
+    await this.physicalAppearanceRepository.insertMany(physicalAppearances);
   }
 
   async getInterests() {
     const interests = await this.interestsRepository.find({});
     return interests
+  }
+
+  async getPhysicalAppearances(payload: GetPhysicalAppearanceDto) {
+    let filter: FilterQuery<PhysicalAppearanceDocument> = {};
+    if(payload?.category) filter = { ...filter, category: payload.category }
+    if(payload?.gender) filter = { ...filter, gender: payload.gender }
+
+    const physicalAppearances = await this.physicalAppearanceRepository.find(filter);
+    return physicalAppearances
   }
 
   async getOnboardingQuestions(payload: GetOnboardingQuestionDto) {
@@ -240,6 +371,6 @@ export class UserProfileService {
   async updateLocation(user: UserDocument, payload: UpdateLocationDto) {
     const { address, latitude, longitude  }  = payload;
     const update: Partial<User> = { address, location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }};
-    await this.usersRepository.findOneAndUpdate({ _id: user._id }, update);
+    await this.usersRepository.findOneAndUpdate({ _id: user._id }, update); 
   }
 }

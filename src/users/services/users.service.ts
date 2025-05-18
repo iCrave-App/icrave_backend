@@ -28,7 +28,7 @@ export class UsersService {
   }
   
   async getUserProfile(user: UserDocument) {
-    return await this.usersRepository.findById(user._id.toString());
+    return await this.usersRepository.getUserProfile(user._id);
   }
 
   async getToken(user: UserDocument) {

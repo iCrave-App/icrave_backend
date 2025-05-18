@@ -3,3 +3,4 @@ export * from "./complete-user-profile.dto";
 export * from "./rtc-token.dto";
 export * from "./update-location.dto";
 export * from "./onboarding-question-response.dto";
+export * from "./physical-appearance.dto";
