@@ -541,4 +541,40 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       throw new BadRequestException(error);
     }
   }
+
+  async findPotentialMatchesForUser(userId: string, minMatchScore: number = 40,limit: number = 100) 
+    : Promise<Array<{ matchUserId: string; matchScore: number }>> {
+    try {
+      // Convert string ID to ObjectId
+      const userObjectId = convertToObjectId(userId);
+      
+      // Query for matches where the specified user is the primary user
+      const query = [
+        {
+          $match: {
+            userId: userObjectId,
+            matchScore: { $gte: minMatchScore }
+          }
+        },
+        {
+          $project: {
+            matchUserId: 1,
+            matchScore: 1,
+            _id: 0
+          }
+        },
+        {
+          $sort: { matchScore: -1 }
+        },
+        {
+          $limit: limit
+        }
+      ];
+
+      return this.aggregate(query as any);
+    } catch (error) {
+      this.logger.error(`Error in findPotentialMatchesForUser: ${error.message}`);
+      throw new BadRequestException(error.message);
+    }
+  }
 }

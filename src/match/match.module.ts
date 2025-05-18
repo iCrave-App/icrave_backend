@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CommonModule } from 'src/common/common.module';
-import { MatchController } from './controllers';
-import { MatchService } from './services';
-import { UserBlock, UserBlockSchema, UserInteraction, UserInteractionSchema, UserMatch, UserMatchSchema } from './schemas';
-import { UserBlockRepository, UserInteractionRepository, UserMatchRepository } from './repositories';
+import { MatchController, BlindDateController } from './controllers';
+import { BlindDateService, MatchService } from './services';
+import { BlindDateRequest, BlindDateRequestSchema, UserBlock, UserBlockSchema, 
+  UserInteraction, UserInteractionSchema, UserMatch, UserMatchSchema } from './schemas';
+import { BlindDateRequestRepository, UserBlockRepository,
+   UserInteractionRepository, UserMatchRepository } from './repositories';
 import { UsersModule } from 'src/users/users.module';
+import { NotificationsModule } from 'src/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -13,12 +16,15 @@ import { UsersModule } from 'src/users/users.module';
       { name: UserInteraction.name, schema: UserInteractionSchema },
       { name: UserMatch.name, schema: UserMatchSchema },
       { name: UserBlock.name, schema: UserBlockSchema },
+      { name: BlindDateRequest.name, schema: BlindDateRequestSchema },
     ]),
     CommonModule,
-    UsersModule
+    UsersModule,
+    NotificationsModule
   ],
-  controllers: [MatchController],
-  providers: [MatchService, UserInteractionRepository, UserMatchRepository, UserBlockRepository],
+  controllers: [MatchController, BlindDateController],
+  providers: [MatchService, UserInteractionRepository, UserMatchRepository, UserBlockRepository, 
+    BlindDateRequestRepository, BlindDateService],
   exports: [],
 })
 export class MatchModule {}

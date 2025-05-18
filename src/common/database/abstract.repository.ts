@@ -1,5 +1,5 @@
 import { Logger, NotFoundException } from '@nestjs/common';
-import { AggregateOptions, Document, FilterQuery, Model, PipelineStage, ProjectionType, UpdateQuery } from 'mongoose';
+import { AggregateOptions, Document, FilterQuery, Model, PipelineStage, ProjectionType, QueryOptions, UpdateQuery } from 'mongoose';
 import { IFilterResponse } from '../dto/filter.dto';
 
 export abstract class AbstractRepository<TDocument extends Document> {
@@ -102,8 +102,8 @@ export abstract class AbstractRepository<TDocument extends Document> {
      await this.model.updateMany(filterQuery, update, { ...sessionOption });
   }
 
-  async find(filterQuery: FilterQuery<TDocument> = {}) {
-    return await this.model.find(filterQuery, {});
+  async find(filterQuery: FilterQuery<TDocument> = {}, options: QueryOptions = {}): Promise<TDocument[]> {
+    return (await this.model.find(filterQuery, options, { lean: true })) as TDocument[];
   }
 
   async findWithOptions(
