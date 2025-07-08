@@ -4,7 +4,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
-import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto } from '../dto';
+import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto, UpdateUserProfileDto } from '../dto';
 import { CompleteUserProfileDto } from '../dto/complete-user-profile.dto';
 import { AccountType } from '../enums/account-type.enum';
 import { UserDocument } from '../schemas/user.schema';
@@ -26,6 +26,18 @@ export class UserProfileController {
   ) {
     const response = await this.userProfileService.completeUserProfile(user, data)
     return new SuccessResponse('User Profile Completed Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Patch("update")
+  @FormDataRequest({ storage: FileSystemStoredFile })
+  async updateUserProfile(
+    @CurrentUser() user: UserDocument, 
+    @Body() data: UpdateUserProfileDto
+  ) {
+    const response = await this.userProfileService.updateUserProfile(user, data)
+    return new SuccessResponse('User Profile Updated Successfully', response);
   }
 
   @UseGuards(AccessTokenGuard)

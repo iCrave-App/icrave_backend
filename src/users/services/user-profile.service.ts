@@ -5,8 +5,8 @@ import {
 } from '@nestjs/common';
 import { User, UserDocument } from '../schemas/user.schema';
 import { PhysicalAppearanceRepository, UsersRepository } from '../repositories';
-import mongoose, { FilterQuery } from 'mongoose';
-import { CompleteUserProfileDto, GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto } from '../dto';
+import mongoose, { FilterQuery, UpdateQuery } from 'mongoose';
+import { CompleteUserProfileDto, GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto, UpdateUserProfileDto } from '../dto';
 import { CloudinaryService, TransactionHelperService } from 'src/common/services';
 import { AgoraProvider } from 'src/common/providers';
 import { generateAgoraUsername } from 'src/common/helpers/helpers';
@@ -113,6 +113,92 @@ export class UserProfileService {
             location: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }
           }, session);
         },
+      );
+
+      const eventData: IUserUpdateMatchStatEvent = {
+        userId: user._id.toString(),
+      };
+      this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, eventData);
+
+      return result;
+    } catch (error) {
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  async updateUserProfile(user: UserDocument, payload: UpdateUserProfileDto) {
+    try {
+      const { objective, interests, physicalAppearance, answers, preferredDistance, images = [], longitude, latitude, address } = payload;
+
+      let pictures: IUserPicture[] = [];
+      if (images && images.length > 0) {
+        const uploadedPictures = await this.cloudinaryService.uploadMultipleFiles(images);
+        pictures = uploadedPictures.map((url, index) => ({
+          url, order: index + 1,
+          current: index === 0,
+        }));
+      }
+
+      const validInterests = await this.interestsRepository.find({
+        _id: { $in: interests },
+        isActive: true,
+      });
+  
+      if (validInterests.length < 5) {
+        throw new BadRequestException("At least 5 valid interests are required");
+      }
+
+      const validPhysicalAppearance = await this.physicalAppearanceRepository.find({
+        _id: { $in: physicalAppearance },
+        isActive: true,
+      });
+  
+      if (validPhysicalAppearance.length < 2) {
+        throw new BadRequestException("At least 2 valid physical appeareance attribute are required");
+      }
+      
+      const questionIds = answers.map((answer) => answer.questionId);
+      const validQuestions = await this.onboardingQuestionRepository.find({
+        _id: { $in: questionIds },
+      });
+
+      if (validQuestions.length !== answers.length) {
+        throw new BadRequestException("Invalid or missing onboarding questions");
+      }
+
+      const mappedAnswers: IOnboardingResponseModel[] = answers.map((answer) => {
+        const question = validQuestions.find((q) => q._id.toString() === answer.questionId.toString());
+        if (!question) {
+          throw new BadRequestException(`Invalid question ID: ${answer.questionId}`);
+        }
+
+        return {
+          _id: question._id,
+          answer: answer.answer,
+          category: question.category || "Uncategorized", // Add category (fallback if undefined)
+        };
+      });
+
+      let result = null;
+
+      const updatePayload: UpdateQuery<UserDocument> = {};
+
+      if (pictures.length > 0) updatePayload.pictures = pictures;
+      if (objective) updatePayload.objective = objective;
+      if (preferredDistance !== undefined) updatePayload.preferredDistance = preferredDistance;
+      if (validInterests.length > 0) updatePayload.interests = validInterests.map(i => i._id);
+      if (validPhysicalAppearance.length > 0) updatePayload.physicalAppearance = validPhysicalAppearance.map(i => i._id);
+      if (mappedAnswers.length > 0) updatePayload.onboardingResponses = mappedAnswers;
+      if (address) updatePayload.address = address;
+      if (longitude && latitude) {
+        updatePayload.location = {
+          type: 'Point',
+          coordinates: [Number(longitude), Number(latitude)],
+        };
+      }
+
+      result = await this.usersRepository.findOneAndUpdate(
+        { _id: user._id },updatePayload,
       );
 
       const eventData: IUserUpdateMatchStatEvent = {
