@@ -326,12 +326,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       const blockedIds = [...blockedUsers, userDoc._id.toString()].map(id => 
         convertToObjectId(id.toString())
       );
-        
-      // Get users the current user has interacted with (for excluding from potential matches)
-      const interactionsFromUser = await this.userInteractionRepository.findWithDistinct(
-        { fromUserId: userDoc._id },
-        'toUserId'
-      );
+      
   
       const userLongitude = userDoc.location.coordinates[0];
       const userLatitude = userDoc.location.coordinates[1];
@@ -373,8 +368,21 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
 
         // Only show users who liked you but you haven't interacted with yet
         includeIds = likesReceived.map(id => convertToObjectId(id.toString()));
+      } else if (matchType === MatchType.FOR_YOU) {
+         // Get users the current user has interacted with and has not matched with (for excluding from potential matches)
+        const interactionsFromUser = await this.userInteractionRepository.findWithDistinct(
+          { fromUserId: userDoc._id, isMatch: false },
+          'toUserId'
+        );
+
+        includeIds = interactionsFromUser.map(id => convertToObjectId(id.toString()));
       } else {
         // For potential matches, exclude users you've already interacted with
+        const interactionsFromUser = await this.userInteractionRepository.findWithDistinct(
+          { fromUserId: userDoc._id },
+          'toUserId'
+        );
+        
         excludeIds = [
           ...blockedIds, 
           ...interactionsFromUser.map(id => convertToObjectId(id.toString()))
