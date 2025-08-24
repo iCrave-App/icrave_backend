@@ -737,6 +737,28 @@ export class BlindDateService {
     }
   }
 
+  async getBlindDateRequesterProfile(user: UserDocument, blindDateId: string, userId: string) {
+    try {
+      const _blindDate = convertToObjectId(blindDateId);
+      const _userId = convertToObjectId(userId);
+
+      const blindDate = await this.blindDateRequestRepository.findOne({
+        _id: _blindDate,
+        requesterId: _userId,
+        selectedMatchId: user._id,
+      });
+      
+      if (!blindDate) {
+        throw new NotFoundException('Blind Date request not found');
+      }
+      const profile = await this.usersRepository.getOtherUserProfile(user, _userId);
+      return profile;
+    } catch (error) {
+      this.logger.error(`Failed to get blind date requester profile: ${error.message}`);
+      ExceptionHelper.handleException(error);
+    }
+  }
+
   /**
    * Find suggested matches excluding specified user IDs
    */

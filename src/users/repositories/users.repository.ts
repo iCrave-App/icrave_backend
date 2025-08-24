@@ -37,6 +37,107 @@ export class UsersRepository extends AbstractRepository<UserDocument> {
     return user;
   }
 
+  async getOtherUserProfile(userDoc: UserDocument, userId: Types.ObjectId){
+    console.log('Fetching user profile for ID:', userId);
+    
+    const userLongitude = userDoc.location.coordinates[0];
+    const userLatitude = userDoc.location.coordinates[1];
+
+    
+    const query = [
+        {
+          $match: {
+            _id: userId, deleted: false
+          }
+        },
+        {
+          $addFields: {
+            distance: {
+              $ceil: {
+                $multiply: [
+                  6371, // Earth's radius in km
+                  2,
+                  {
+                    $asin: {
+                      $sqrt: {
+                        $add: [
+                          {
+                            $multiply: [
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
+                                    2
+                                  ]
+                                }
+                              },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
+                                    2
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            $multiply: [
+                              { $cos: { $degreesToRadians: userLatitude } },
+                              { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
+                                    2
+                                  ]
+                                }
+                              },
+                              {
+                                $sin: {
+                                  $divide: [
+                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
+                                    2
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+          }
+        },
+        {
+          $project: {
+            _id: "_id",
+            firstName: "$firstName",
+            objective: "$objective",
+            gender: "$gender",
+            bio: "$bio",
+            agoraUsername: "$agoraUsername",
+            age: {
+              $floor: {
+                $divide: [
+                  { $subtract: [new Date(), "$dob"] },
+                  365.25 * 24 * 60 * 60 * 1000,
+                ],
+              },
+            },
+            address: "$address",
+            pictures: "$pictures",
+          }
+        }
+    ];
+  
+    const result = await this.aggregate(query as any);
+    return result[0] ?? null;
+  }
+
   async findPotentialMatches(options: {
     ids?: string[],
     blockedUserIds?: string[],

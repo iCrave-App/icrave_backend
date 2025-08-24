@@ -87,6 +87,18 @@ export class BlindDateController {
     return new SuccessResponse('Match selected Successfully', result);
   }
 
+  @Get(':id/profile/:userId')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  async getBlindDateProfile(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.blindDateService.getBlindDateRequesterProfile(user, id, userId);
+    return new SuccessResponse('Blind date profile retrieved', result);
+  }
+
   @Patch(':id/accept')
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER)
