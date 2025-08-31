@@ -7,11 +7,13 @@ import { RTCTokenDto, UpdatePushTokenDto } from '../dto';
 import { AccountType } from '../enums';
 import { UserDocument } from '../schemas/user.schema';
 import { UsersService } from '../services';
+import { NotificationPreferenceService } from '../services/notification-preference.service';
 
 @Controller('users')
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
+    private readonly notificationPreferenceService: NotificationPreferenceService,
   ) {}
 
   @UseGuards(AccessTokenGuard)
@@ -77,4 +79,27 @@ export class UsersController {
     // const profile = await this.usersService.seedDummyData()
     return new SuccessResponse('Data Seeded Successfully');
   }
+
+  // @Post("/seed/notification-settings")
+  // async seedNotificationSettings() {
+  //   await this.notificationPreferenceService.seedNotificationSettings();
+  //   return new SuccessResponse('Notification Settings Seeded Successfully');
+  // }
+
+  // @Post("/migrate/notification-preferences")
+  // async migrateNotificationPreferences() {
+  //   const users = await this.usersService.findAllUsers();
+  //   let migratedCount = 0;
+    
+  //   for (const user of users) {
+  //     try {
+  //       await this.notificationPreferenceService.createDefaultPreferencesForUser(user._id);
+  //       migratedCount++;
+  //     } catch (error) {
+  //       // Skip users who already have preferences
+  //     }
+  //   }
+    
+  //   return new SuccessResponse(`Migration completed. ${migratedCount} users migrated.`);
+  // }
 }

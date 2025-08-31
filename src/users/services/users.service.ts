@@ -13,6 +13,7 @@ import { UpdatePushTokenDto } from '../dto';
 import { AgoraProvider } from 'src/common/providers';
 import { generateAgoraChannelName, generateAgoraUid, generateAgoraUsername } from 'src/common/helpers/helpers';
 import { ExceptionHelper } from 'src/common/helpers/error-handler';
+import { NotificationPreferenceService } from './notification-preference.service';
 
 @Injectable()
 export class UsersService {
@@ -21,10 +22,20 @@ export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly agoraProvider: AgoraProvider,
+    private readonly notificationPreferenceService: NotificationPreferenceService,
   ) {}
 
   async createUser(createUserDto: Partial<UserDocument>) {
-    return await this.usersRepository.create(createUserDto);
+    const user = await this.usersRepository.create(createUserDto);
+    
+    // Create default notification preferences for new users
+    try {
+      await this.notificationPreferenceService.createDefaultPreferencesForUser(user._id);
+    } catch (error) {
+      this.logger.error('Failed to create default notification preferences:', error);
+    }
+    
+    return user;
   }
   
   async getUserProfile(user: UserDocument) {
@@ -119,6 +130,10 @@ export class UsersService {
   async findUser(filter: FilterQuery<UserDocument>){
     const user = await this.usersRepository.findDoc(filter);
     return user as UserDocument;
+  }
+
+  async findAllUsers() {
+    return await this.usersRepository.find({ deleted: { $ne: true } });
   }
 
   async markEmailAsConfirmed(id: string) {

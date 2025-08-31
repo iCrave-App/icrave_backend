@@ -5,3 +5,4 @@ export * from "./rtc-token.dto";
 export * from "./update-location.dto";
 export * from "./onboarding-question-response.dto";
 export * from "./physical-appearance.dto";
+export * from "./update-notification-preferences.dto";
