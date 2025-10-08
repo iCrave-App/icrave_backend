@@ -10,6 +10,12 @@ export class Conversation {
 
   @Prop({ required: true, type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }] })
   users: mongoose.Types.ObjectId[]
+
+  @Prop({ default: false })
+  isBlindDate: boolean;
+
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'BlindDateRequest' })
+  blindDateId?: mongoose.Types.ObjectId;
 }
 
 export const ConversationSchema = SchemaFactory.createForClass(Conversation);

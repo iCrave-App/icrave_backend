@@ -1,5 +1,6 @@
 import { convertToObjectId } from 'src/common/helpers/helpers';
-import { Injectable, Logger, NotFoundException, BadRequestException, Body } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, Body, Inject, forwardRef } from '@nestjs/common';
+import { ChatService } from 'src/chat/services/chat.service';
 import { Types } from 'mongoose';
 import { 
   CreateBlindDateRequestDto,
@@ -37,7 +38,9 @@ export class BlindDateService {
     private readonly emailService: EmailService,
     private readonly usersBlockRepository: UserBlockRepository,
     private eventEmitter: EventEmitter2,
-    private readonly blindDateRequestRepository: BlindDateRequestRepository
+    private readonly blindDateRequestRepository: BlindDateRequestRepository,
+    @Inject(forwardRef(() => ChatService))
+    private readonly chatService: ChatService
   ) {}
 
   async createBlindDateRequest(
@@ -510,21 +513,36 @@ export class BlindDateService {
         matchSelectedAt: new Date()
       });
       
-      // Notify the selected user      
-      if (selectedMatch) {
-         const notification: INotification = {
-          userId: selectDto.matchUserId.toString(),
-          title: 'Blind Date Request',
-          content: `${user.firstName} has requested a blind date with you!`,
-          type: NotificationType.BLIND_DATE_REQUEST,
-          entityId: requestId,
-          metadata: {
-            requestId: requestId,
-            fromUserId: user._id.toString(),
-          }
-        };
-        await this.notificationService.createNotification(notification);
-      }
+      // Get selected user info
+      const selectedUser = await this.usersRepository.findById(selectDto.matchUserId);
+      
+      // Send push notification to selected user
+      await this.notificationService.sendPushNotificationToUser(selectDto.matchUserId, {
+        title: 'New Blind Date Request! 💕',
+        message: `${user.firstName} wants to go on a blind date with you! Tap to view details.`,
+        notificationType: 'blindDate',
+        data: {
+          type: 'blind_date_request',
+          blindDateId: requestId,
+          fromUserId: user._id.toString(),
+          fromUserName: user.firstName
+        }
+      });
+      
+      // Create in-app notification
+      const notification: INotification = {
+        userId: selectDto.matchUserId.toString(),
+        title: 'Blind Date Request',
+        content: `${user.firstName} has requested a blind date with you! Accept to reveal each other's profiles.`,
+        type: NotificationType.BLIND_DATE_REQUEST,
+        entityId: requestId,
+        metadata: {
+          requestId: requestId,
+          fromUserId: user._id.toString(),
+          fromUserName: user.firstName
+        }
+      };
+      await this.notificationService.createNotification(notification);
       
       return result;
     } catch (error) {
@@ -711,6 +729,7 @@ export class BlindDateService {
         };
         await this.notificationService.createNotification(notification);
       } else {
+        // User accepted the blind date request
         await this.blindDateRequestRepository.updateOne({ 
           _id: _blindDate,
           "suggestedMatches.userId": user._id
@@ -721,13 +740,37 @@ export class BlindDateService {
             }
         });
 
-        // Notify requester
+        // Create automatic match between both users
+        await this.createBlindDateMatch(blindDate.requesterId.toString(), user._id.toString(), blindDateId);
+
+        // Create blind date conversation
+        await this.createBlindDateConversation(blindDate.requesterId.toString(), user._id.toString(), blindDateId);
+
+        // Send push notification to requester
+        const requester = await this.usersRepository.findById(blindDate.requesterId.toString());
+        await this.notificationService.sendPushNotificationToUser(blindDate.requesterId.toString(), {
+          title: 'Blind Date Accepted! 🎉',
+          message: `${user.firstName} accepted your blind date request! You can now chat and plan your date.`,
+          notificationType: 'blindDate',
+          data: {
+            type: 'blind_date_accepted',
+            blindDateId: blindDateId,
+            matchUserId: user._id.toString(),
+            matchUserName: user.firstName
+          }
+        });
+
+        // Create in-app notification
         const notification: INotification = {
           userId: blindDate.requesterId.toString(),
           title: 'Blind Date Request Accepted',
-          content: `${user.firstName} accepted your blind date invitation! You can now start planning the date.`,
+          content: `${user.firstName} accepted your blind date invitation! You can now view their profile and start chatting.`,
           type: NotificationType.BLIND_DATE_ACCEPTED,
-          entityId: blindDateId
+          entityId: blindDateId,
+          metadata: {
+            matchUserId: user._id.toString(),
+            matchUserName: user.firstName
+          }
         };
         await this.notificationService.createNotification(notification);
       }
@@ -1392,6 +1435,44 @@ export class BlindDateService {
     } catch (error) {
       this.logger.error(`Failed to get blind date details: ${error.message}`);
       ExceptionHelper.handleException(error);
+    }
+  }
+
+  /**
+   * Create automatic match between blind date participants
+   */
+  private async createBlindDateMatch(userId1: string, userId2: string, blindDateId: string) {
+    try {
+      // Import match service dynamically to avoid circular dependency
+      const { MatchService } = await import('./match.service');
+      const matchService = new MatchService(
+        this.usersRepository,
+        null, // UserMatchRepository - will be injected
+        null, // UserInteractionRepository - will be injected
+        this.usersBlockRepository,
+        this.notificationService
+      );
+
+      // Create mutual match
+      await matchService.createBlindDateMatch(userId1, userId2, blindDateId);
+      
+      this.logger.log(`Created blind date match between ${userId1} and ${userId2}`);
+    } catch (error) {
+      this.logger.error(`Failed to create blind date match: ${error.message}`);
+      // Don't throw - this shouldn't block the main flow
+    }
+  }
+
+  /**
+   * Create blind date conversation
+   */
+  private async createBlindDateConversation(userId1: string, userId2: string, blindDateId: string) {
+    try {
+      await this.chatService.createBlindDateConversation(userId1, userId2, blindDateId);
+      this.logger.log(`Created blind date conversation between ${userId1} and ${userId2}`);
+    } catch (error) {
+      this.logger.error(`Failed to create blind date conversation: ${error.message}`);
+      // Don't throw - this shouldn't block the main flow
     }
   }
 }

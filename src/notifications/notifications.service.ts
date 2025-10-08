@@ -6,6 +6,7 @@ import { INotification, ISendPushNotification } from './interfaces';
 import { NotificationRepository } from './repositories';
 import { convertToObjectId } from 'src/common/helpers/helpers';
 import { GetNotificationsDto } from './dto';
+import { SendPushNotificationDto, BulkPushNotificationDto } from './dto/send-push-notification.dto';
 import { IUserVerifiedEvent } from 'src/auth/events/user-verified.event';
 import { IPhoneVerificationPayload } from 'src/auth/interfaces/phone-verification-payload';
 
@@ -83,6 +84,96 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(error);
     }
+  }
+
+  async sendPushNotificationToUser(userId: string, payload: SendPushNotificationDto) {
+    try {
+      // Get user's push token and settings
+      const user = await this.getUserPushToken(userId);
+      if (!user?.pushToken) return;
+
+      // Check if user has enabled this notification type
+      const settings = await this.getUserNotificationSettings(userId);
+      if (!this.shouldSendNotification(settings, payload.notificationType)) return;
+
+      const pushPayload: ISendPushNotification = {
+        title: payload.title,
+        message: payload.message,
+        pushToken: user.pushToken,
+        data: payload.data
+      };
+
+      await this.sendPushNotification(pushPayload);
+      
+      // Create in-app notification
+      await this.createNotification({
+        userId,
+        title: payload.title,
+        content: payload.message
+      });
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  async sendBulkPushNotification(payload: BulkPushNotificationDto) {
+    try {
+      const users = await this.getUsersPushTokens(payload.userIds);
+      const validTokens = users
+        .filter(user => user.pushToken && this.shouldSendNotificationToUser(user, payload.notificationType))
+        .map(user => user.pushToken);
+
+      if (validTokens.length === 0) return;
+
+      const pushPayload: ISendPushNotification = {
+        title: payload.title,
+        message: payload.message,
+        pushTokens: validTokens,
+        data: payload.data
+      };
+
+      await this.sendMultiplePushNotification(pushPayload);
+      
+      // Create in-app notifications for all users
+      const notifications = payload.userIds.map(userId => ({
+        userId,
+        title: payload.title,
+        content: payload.message
+      }));
+      
+      await Promise.all(notifications.map(notif => this.createNotification(notif)));
+    } catch (error) {
+      this.logger.error(error);
+    }
+  }
+
+  private async getUserPushToken(userId: string) {
+    // This would typically come from your user service
+    // For now, returning a mock structure
+    return { pushToken: 'mock-token' };
+  }
+
+  private async getUsersPushTokens(userIds: string[]) {
+    // This would typically come from your user service
+    return userIds.map(id => ({ id, pushToken: 'mock-token' }));
+  }
+
+  private async getUserNotificationSettings(userId: string) {
+    // This would integrate with your settings service
+    return { pushNotifications: true };
+  }
+
+  private shouldSendNotification(settings: any, notificationType?: string): boolean {
+    if (!settings?.pushNotifications) return false;
+    if (!notificationType) return true;
+    
+    // Check specific notification type preferences
+    return settings.pushNotificationTypes?.[notificationType] ?? true;
+  }
+
+  private shouldSendNotificationToUser(user: any, notificationType?: string): boolean {
+    // Add user-specific notification logic here
+    return true;
   }
 
   async sendMultiplePushNotification(payload: ISendPushNotification) {

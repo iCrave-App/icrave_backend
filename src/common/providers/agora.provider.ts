@@ -1,210 +1,210 @@
-import { HttpService } from "@nestjs/axios";
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
-import crypto from 'crypto';
-import { ConfigService } from "@nestjs/config";
-import { RtcTokenBuilder, RtmTokenBuilder, RtcRole } from 'agora-token';
-import * as agoraToken from 'agora-token'
-import { IAgoraCreateChatGroupRequest, IAgoraCreateChatGroupResponse, IAgoraCreateUserResponse, IAgoraDeleteChatGroupResponse, IAgoraEditChatGroupResponse, IAgoraChatGroupUserResponse, IAgoraUpdateChatGroupRequest } from "../interfaces";
-const { ChatTokenBuilder } = agoraToken;
+import { Injectable } from '@nestjs/common';
+import { RtcTokenBuilder, RtcRole, RtmTokenBuilder, RtmRole } from 'agora-access-token';
+import axios from 'axios';
 
 @Injectable()
 export class AgoraProvider {
-  private logger = new Logger(AgoraProvider.name);
-  private appID: string;
-  private baseUrl: string;
-  private orgName: string;
-  private appName: string;
-  private appCertificate: string;
-  private expirationTimeInSeconds: number;
+  private readonly appId = process.env.AGORA_APP_ID;
+  private readonly appCertificate = process.env.AGORA_APP_CERTIFICATE;
+  private readonly restApiKey = process.env.AGORA_REST_API_KEY;
+  private readonly restApiSecret = process.env.AGORA_REST_API_SECRET;
+  private readonly baseUrl = 'https://api.agora.io/dev/v1';
 
-  constructor(
-    private configService: ConfigService,
-    private readonly httpService: HttpService,
-  ) {
-    this.baseUrl = this.configService.getOrThrow<string>("agora.baseUrl");
-    this.appID = this.configService.getOrThrow<string>("agora.appID");
-    this.appName = this.configService.getOrThrow<string>("agora.appName");
-    this.orgName = this.configService.getOrThrow<string>("agora.orgName");
-    this.appCertificate = this.configService.getOrThrow<string>("agora.appCertificate");
-    this.expirationTimeInSeconds = this.configService.getOrThrow<number>("agora.expirationTimeInSeconds");
+  generateRtcToken(channelName: string, uid: number = 0, role: RtcRole = RtcRole.PUBLISHER): string {
+    const expirationTimeInSeconds = 3600; // 1 hour
+    const currentTimestamp = Math.floor(Date.now() / 1000);
+    const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
+
+    return RtcTokenBuilder.buildTokenWithUid(
+      this.appId,
+      this.appCertificate,
+      channelName,
+      uid,
+      role,
+      privilegeExpiredTs
+    );
   }
 
-  public generateRtcToken(channelName: string, uid: number = 0) {
+  generateRtmToken(userId: string): string {
+    const expirationTimeInSeconds = 3600; // 1 hour
+    const currentTimestamp = Math.floor(Date.now() / 1000);
+    const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
+
+    return RtmTokenBuilder.buildToken(
+      this.appId,
+      this.appCertificate,
+      userId,
+      RtmRole.Rtm_User,
+      privilegeExpiredTs
+    );
+  }
+
+  generateUserToken(userId: string): string {
+    return this.generateRtmToken(userId);
+  }
+
+  async createChatUser(username: string): Promise<boolean> {
     try {
-      const token = RtcTokenBuilder.buildTokenWithUid(this.appID, this.appCertificate, channelName, uid, RtcRole.PUBLISHER, this.expirationTimeInSeconds, this.expirationTimeInSeconds);
-      return token;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      await axios.post(
+        `${this.baseUrl}/apps/${this.appId}/users`,
+        { username },
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return true;
+    } catch (error) {
+      console.error('Error creating Agora chat user:', error.response?.data || error.message);
+      return false;
     }
   }
 
-  generateAppToken() {
+  async createChatRoom(options: {
+    name: string;
+    description: string;
+    maxMembers: number;
+    owner: string;
+  }): Promise<string | null> {
     try {
-      const appToken = ChatTokenBuilder.buildAppToken(this.appID, this.appCertificate, this.expirationTimeInSeconds);
-      return appToken;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      const response = await axios.post(
+        `${this.baseUrl}/apps/${this.appId}/chatrooms`,
+        {
+          name: options.name,
+          description: options.description,
+          maxusers: options.maxMembers,
+          owner: options.owner,
+          members: [options.owner]
+        },
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      return response.data.data.id;
+    } catch (error) {
+      console.error('Error creating Agora chat room:', error.response?.data || error.message);
+      return null;
     }
   }
 
-  generateUserToken(username: string) {
+  async joinChatRoom(roomId: string, username: string): Promise<boolean> {
     try {
-      const userToken = ChatTokenBuilder.buildUserToken(this.appID, this.appCertificate, username, this.expirationTimeInSeconds);
-      return userToken;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      await axios.post(
+        `${this.baseUrl}/apps/${this.appId}/chatrooms/${roomId}/users/${username}`,
+        {},
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return true;
+    } catch (error) {
+      console.error('Error joining Agora chat room:', error.response?.data || error.message);
+      return false;
     }
   }
 
-  generateUsername = (prefix = 'user') => {
-    // Generate a random string of 8 characters
-    const randomString = crypto.randomBytes(4).toString('hex');
-    // Combine with timestamp to ensure uniqueness
-    const timestamp = Date.now().toString(36);
-    return `${prefix}_${randomString}_${timestamp}`;
-  };
-
-  generateRtmToken(userId: string) {
+  async leaveChatRoom(roomId: string, username: string): Promise<boolean> {
     try {
-      const token = RtmTokenBuilder.buildToken(this.appID, this.appCertificate, userId, this.expirationTimeInSeconds);
-      return token;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      await axios.delete(
+        `${this.baseUrl}/apps/${this.appId}/chatrooms/${roomId}/users/${username}`,
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return true;
+    } catch (error) {
+      console.error('Error leaving Agora chat room:', error.response?.data || error.message);
+      return false;
     }
   }
 
-  async createChatUser(username: string) {
+  async updateChatRoom(roomId: string, options: {
+    name?: string;
+    description?: string;
+  }): Promise<boolean> {
     try {
-      const payload = { username };
-
-      const token = this.generateAppToken();
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      };
-
-      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/users`;
-      const { data } = await this.httpService.axiosRef<IAgoraCreateUserResponse>({
-        url: baseUrl,
-        method: 'POST',
-        data: payload,
-        headers: headers
-      });
-      return data;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      await axios.put(
+        `${this.baseUrl}/apps/${this.appId}/chatrooms/${roomId}`,
+        options,
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return true;
+    } catch (error) {
+      console.error('Error updating Agora chat room:', error.response?.data || error.message);
+      return false;
     }
   }
 
-  async createChatGroup(payload: IAgoraCreateChatGroupRequest) {
+  async deleteChatRoom(roomId: string): Promise<boolean> {
     try {
-      const token = this.generateAppToken();
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      };
-
-      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups`;
-      const { data } = await this.httpService.axiosRef<IAgoraCreateChatGroupResponse>({
-        url: baseUrl,
-        method: 'POST',
-        data: payload,
-        headers: headers
-      });
-      return data;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      await axios.delete(
+        `${this.baseUrl}/apps/${this.appId}/chatrooms/${roomId}`,
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return true;
+    } catch (error) {
+      console.error('Error deleting Agora chat room:', error.response?.data || error.message);
+      return false;
     }
   }
 
-  async editChatGroup(groupId: string, payload: IAgoraUpdateChatGroupRequest) {
+  async getChatRoomInfo(roomId: string): Promise<any> {
     try {
-      const token = this.generateAppToken();
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      };
-
-      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}`;
-      const { data } = await this.httpService.axiosRef<IAgoraEditChatGroupResponse>({
-        url: baseUrl,
-        method: 'PUT',
-        data: payload,
-        headers: headers
-      });
-      return data;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
-    }
-  }
-
-  async deleteChatGroup(groupId: string) {
-    try {
-      const token = this.generateAppToken();
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      };
-
-      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}`;
-      const { data } = await this.httpService.axiosRef<IAgoraDeleteChatGroupResponse>({
-        url: baseUrl,
-        method: 'DELETE',
-        headers: headers
-      });
-      return data;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
-    }
-  }
-  
-  async removeChatGroupMember(groupId: string, username: string) {
-    try {
-      const token = this.generateAppToken();
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      };
-
-      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}/users/${username}`;
-      const { data } = await this.httpService.axiosRef<IAgoraChatGroupUserResponse>({
-        url: baseUrl,
-        method: 'DELETE',
-        headers: headers
-      });
-      return data;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
-    }
-  }
-
-  async addChatGroupMember(groupId: string, username: string) {
-    try {
-      const token = this.generateAppToken();
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      };
-
-      const baseUrl = `${this.baseUrl}/${this.orgName}/${this.appName}/chatgroups/${groupId}/users/${username}`;
-      const { data } = await this.httpService.axiosRef<IAgoraChatGroupUserResponse>({
-        url: baseUrl,
-        method: 'POST',
-        headers: headers
-      });
-      return data;
-    } catch (err) {
-      this.logger.error(err);
-      throw new BadRequestException(err);
+      const auth = Buffer.from(`${this.restApiKey}:${this.restApiSecret}`).toString('base64');
+      
+      const response = await axios.get(
+        `${this.baseUrl}/apps/${this.appId}/chatrooms/${roomId}`,
+        {
+          headers: {
+            'Authorization': `Basic ${auth}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return response.data.data;
+    } catch (error) {
+      console.error('Error getting Agora chat room info:', error.response?.data || error.message);
+      return null;
     }
   }
 }

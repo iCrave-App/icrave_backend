@@ -1,101 +1,87 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { FileSystemStoredFile, FormDataRequest } from 'nestjs-form-data';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
-import { IFilterDto } from 'src/common/dto/filter.dto';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums/account-type.enum';
 import { UserDocument } from 'src/users/schemas/user.schema';
-import { CreateChatRoomCategoryDto, CreateChatRoomDto, GetChatRoomsDto } from '../dto'
-import { ChatRoomService } from '../services';
+import { ChatRoomService } from '../services/chat-room.service';
+import { CreateChatRoomDto, JoinChatRoomDto, GetChatRoomsDto } from '../dto';
 
-@Controller('chat-rooms')
+@Controller('chat/rooms')
+@UseGuards(AccessTokenGuard)
 export class ChatRoomController {
   constructor(private readonly chatRoomService: ChatRoomService) {}
 
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.ADMIN)
-  @Post("category")
-  async createChatRoomCategory(
-    @Body() createCategoryDto: CreateChatRoomCategoryDto, 
-    @CurrentUser() user: UserDocument
-  ) {
-    const conversation = await this.chatRoomService.createChatRoomCategory(createCategoryDto, user);
-    return new SuccessResponse('Chat Room Category created Successfully', conversation);
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
-  @FormDataRequest({ storage: FileSystemStoredFile })
-  @Post()
-  async createChatRoom(@Body() createChatRoomDto: CreateChatRoomDto, @CurrentUser() user: UserDocument) {
-    const conversation = await this.chatRoomService.createChatRoom(createChatRoomDto, user);
-    return new SuccessResponse('Chat Room created Successfully', conversation);
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
-  @Post(":chatRoomId/join")
-  async joinChatRoom(
-    @Param('chatRoomId') chatRoomId: string,
-    @CurrentUser() user: UserDocument, 
-  ) {
-    await this.chatRoomService.joinChatRoom(chatRoomId, user);
-    return new SuccessResponse('You have Joined Successfully');
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
-  @Post(":chatRoomId/leave")
-  async leaveChatRoom(
-    @Param('chatRoomId') chatRoomId: string,
-    @CurrentUser() user: UserDocument, 
-  ) {
-    await this.chatRoomService.leaveChatRoom(chatRoomId, user);
-    return new SuccessResponse('You have left Successfully');
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
   @Get()
-  async getChatRooms(
-    @Query() payload: GetChatRoomsDto,
+  @Roles(AccountType.USER)
+  async getChatRooms(@Query() query: GetChatRoomsDto) {
+    const rooms = await this.chatRoomService.getChatRooms(query);
+    return new SuccessResponse('Chat rooms fetched successfully', rooms);
+  }
+
+  @Post()
+  @Roles(AccountType.USER)
+  async createChatRoom(
+    @Body() createRoomDto: CreateChatRoomDto,
     @CurrentUser() user: UserDocument
   ) {
-    const chatRooms = await this.chatRoomService.getChatRooms(payload, user);
-    return new SuccessResponse('Chat Rooms Fetched Successfully', chatRooms);
+    const room = await this.chatRoomService.createChatRoom(createRoomDto, user);
+    return new SuccessResponse('Chat room created successfully', room);
   }
 
-  @UseGuards(AccessTokenGuard)
+  @Post(':roomId/join')
   @Roles(AccountType.USER)
-  @Get("category")
-  async getChatRoomCategories() {
-    const response = await this.chatRoomService.getChatRoomCategories();
-    return new SuccessResponse('Chat Room Categories Fetched Successfully', response);
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Get(":chatRoomId")
-  @Roles(AccountType.USER)
-  async getChatRoomInfo(
-    @Param('chatRoomId') chatRoomId: string,
-    @CurrentUser() user: UserDocument, 
+  async joinChatRoom(
+    @Param('roomId') roomId: string,
+    @CurrentUser() user: UserDocument
   ) {
-    const chatRoom = await this.chatRoomService.getChatRoomInfo(chatRoomId, user);
-    return new SuccessResponse('ChatRoom Fetched Successfully', chatRoom);
+    const result = await this.chatRoomService.joinChatRoom(roomId, user);
+    return new SuccessResponse('Joined chat room successfully', result);
   }
 
-  @UseGuards(AccessTokenGuard)
+  @Delete(':roomId/leave')
   @Roles(AccountType.USER)
-  @Get(":chatRoomId/members")
-  async getMessages(
-    @Param('chatRoomId') chatRoomId: string,
-    @Query() payload: IFilterDto,
-    @CurrentUser() user: UserDocument, 
+  async leaveChatRoom(
+    @Param('roomId') roomId: string,
+    @CurrentUser() user: UserDocument
   ) {
-    const members = await this.chatRoomService.getChatRoomMembers(payload, chatRoomId, user);
-    return new SuccessResponse('Chat Room Members Fetched Successfully', members);
+    await this.chatRoomService.leaveChatRoom(roomId, user);
+    return new SuccessResponse('Left chat room successfully');
   }
 
+  @Get(':roomId')
+  @Roles(AccountType.USER)
+  async getChatRoom(@Param('roomId') roomId: string) {
+    const room = await this.chatRoomService.getChatRoomById(roomId);
+    return new SuccessResponse('Chat room fetched successfully', room);
+  }
+
+  @Get(':roomId/participants')
+  @Roles(AccountType.USER)
+  async getChatRoomParticipants(@Param('roomId') roomId: string) {
+    const participants = await this.chatRoomService.getChatRoomParticipants(roomId);
+    return new SuccessResponse('Participants fetched successfully', participants);
+  }
+
+  @Put(':roomId')
+  @Roles(AccountType.USER)
+  async updateChatRoom(
+    @Param('roomId') roomId: string,
+    @Body() updateData: Partial<CreateChatRoomDto>,
+    @CurrentUser() user: UserDocument
+  ) {
+    const room = await this.chatRoomService.updateChatRoom(roomId, updateData, user);
+    return new SuccessResponse('Chat room updated successfully', room);
+  }
+
+  @Delete(':roomId')
+  @Roles(AccountType.USER)
+  async deleteChatRoom(
+    @Param('roomId') roomId: string,
+    @CurrentUser() user: UserDocument
+  ) {
+    await this.chatRoomService.deleteChatRoom(roomId, user);
+    return new SuccessResponse('Chat room deleted successfully');
+  }
 }

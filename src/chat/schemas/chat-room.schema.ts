@@ -1,40 +1,45 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import mongoose, { Document } from 'mongoose';
-import { ChatRoomType } from '../enums';
+import { Document, Types } from 'mongoose';
 
 export type ChatRoomDocument = ChatRoom & Document;
 
-@Schema({ versionKey: false, timestamps: true })
+@Schema({ timestamps: true })
 export class ChatRoom {
-  @Prop({ trim: true, required: true })
-  roomName: string;
+  @Prop({ required: true, unique: true })
+  agoraRoomId: string;
 
-  @Prop({ trim: true, required: true })
-  groupId: string;
+  @Prop({ required: true })
+  name: string;
 
-  @Prop({ trim: true })
-  avatar: string;
+  @Prop({ required: true })
+  description: string;
 
-  @Prop({ trim: true })
-  description?: string;
+  @Prop()
+  category: string;
 
-  @Prop({ type: String, enum: ChatRoomType, default: ChatRoomType.FREE })
-  roomType: ChatRoomType;
+  @Prop({ default: false })
+  isPrivate: boolean;
 
-  @Prop({  type: mongoose.Types.ObjectId, ref: 'User', required: true })
-  createdBy: mongoose.Types.ObjectId;
+  @Prop({ default: 100 })
+  maxMembers: number;
 
-  @Prop({  type: mongoose.Types.ObjectId, ref: 'ChatRoomCategory', required: true })
-  category: mongoose.Types.ObjectId;
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  createdBy: Types.ObjectId;
 
-  @Prop({ type: Number, default: 0 })
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }], default: [] })
+  members: Types.ObjectId[];
+
+  @Prop({ default: 0 })
   memberCount: number;
 
-  @Prop({ type: Boolean, default: true })
+  @Prop({ default: true })
   isActive: boolean;
+
+  @Prop()
+  lastActivity: Date;
+
+  @Prop({ type: Object })
+  metadata: Record<string, any>;
 }
 
 export const ChatRoomSchema = SchemaFactory.createForClass(ChatRoom);
-ChatRoomSchema.index({ roomName: 'text', description: 'text'});
-
-

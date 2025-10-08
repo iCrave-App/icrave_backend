@@ -1,27 +1,46 @@
-import { IsEnum, IsMongoId, IsNotEmpty, IsOptional, IsString } from "class-validator";
-import { FileSystemStoredFile, HasMimeType, IsFile, MaxFileSize } from "nestjs-form-data";
-import { ChatRoomType } from "../enums";
+import { IsString, IsOptional, IsBoolean, IsNumber, Min, Max } from 'class-validator';
 
 export class CreateChatRoomDto {
-  @IsNotEmpty()
-  @IsFile()
-  @MaxFileSize(5e6, { each: true })
-  @HasMimeType(['image/*'], { each: true })
-  avatar: FileSystemStoredFile;
+  @IsString()
+  name: string;
 
   @IsString()
-  @IsNotEmpty()
-  groupName: string; 
+  description: string;
 
-  @IsString()
   @IsOptional()
-  description?: string; 
+  @IsString()
+  category?: string;
 
-  @IsNotEmpty()
-  @IsMongoId()
-  categoryId: string;
+  @IsOptional()
+  @IsBoolean()
+  isPrivate?: boolean = false;
 
-  @IsNotEmpty()
-  @IsEnum(ChatRoomType)
-  roomType: ChatRoomType;
+  @IsOptional()
+  @IsNumber()
+  @Min(2)
+  @Max(1000)
+  maxMembers?: number = 100;
+}
+
+export class GetChatRoomsDto {
+  @IsOptional()
+  @IsNumber()
+  page?: number = 1;
+
+  @IsOptional()
+  @IsNumber()
+  limit?: number = 20;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+}
+
+export class JoinChatRoomDto {
+  @IsString()
+  roomId: string;
 }

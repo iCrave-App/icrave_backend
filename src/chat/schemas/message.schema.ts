@@ -44,6 +44,12 @@ export class Message {
   
   @Prop({ type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }] })
   readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
+
+  @Prop({ default: false })
+  isSystemMessage: boolean;
+
+  @Prop({ type: String })
+  messageType?: string;
 }
 
 export const MessageSchema = SchemaFactory.createForClass(Message);

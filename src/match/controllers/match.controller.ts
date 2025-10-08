@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
@@ -8,6 +9,8 @@ import { UserDocument } from 'src/users/schemas';
 import { FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto} from '../dto';
 import { MatchService } from '../services';
 
+@ApiTags('Match')
+@ApiBearerAuth()
 @Controller('match')
 export class MatchController {
   constructor(
@@ -38,6 +41,30 @@ export class MatchController {
   async blockUser(@CurrentUser() user: UserDocument, @Body() payload: UserBlockDto) {
     const response = await this.matchService.toggleUserBlock(user, payload)
     return new SuccessResponse(response.message);
+  }
+
+  @ApiOperation({ summary: 'Get users who liked me' })
+  @ApiResponse({ status: 200, description: 'Users who liked you fetched successfully' })
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Get("/liked-me")
+  async getUsersWhoLikedMe(
+    @CurrentUser() user: UserDocument,
+    @Query() payload: FindMatchesDto) {
+    const users = await this.matchService.getUsersWhoLikedMe(user, payload);
+    return new SuccessResponse('Users who liked you fetched successfully', users);
+  }
+
+  @ApiOperation({ summary: 'Get users I liked' })
+  @ApiResponse({ status: 200, description: 'Users you liked fetched successfully' })
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Get("/i-liked")
+  async getUsersILiked(
+    @CurrentUser() user: UserDocument,
+    @Query() payload: FindMatchesDto) {
+    const users = await this.matchService.getUsersILiked(user, payload);
+    return new SuccessResponse('Users you liked fetched successfully', users);
   }
 }
 
