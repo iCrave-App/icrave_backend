@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AbstractRepository } from 'src/common/database/abstract.repository';
@@ -6,14 +6,16 @@ import { ChatRoom, ChatRoomDocument } from '../schemas/chat-room.schema';
 
 @Injectable()
 export class ChatRoomRepository extends AbstractRepository<ChatRoomDocument> {
+  protected readonly logger = new Logger(ChatRoomRepository.name);
+
   constructor(
     @InjectModel(ChatRoom.name) chatRoomModel: Model<ChatRoomDocument>,
   ) {
     super(chatRoomModel);
   }
 
-  async findByAgoraRoomId(agoraRoomId: string): Promise<ChatRoomDocument | null> {
-    return this.findOne({ agoraRoomId });
+  async findByAgoraRoomId(agoraRoomId: string): Promise<any> {
+    return this.findDoc({ agoraRoomId });
   }
 
   async findActiveRooms(): Promise<ChatRoomDocument[]> {

@@ -13,4 +13,10 @@ export class GetChatRoomsDto extends IFilterDto {
   @IsOptional()
   @IsMongoId()
   membershipId?: string;
+
+  @IsOptional()
+  category?: string;
+
+  @IsOptional()
+  search?: string;
 }

@@ -27,3 +27,5 @@ import { ChatRoom as NewChatRoom, ChatRoomSchema as NewChatRoomSchema } from './
     ChatRoomMemberRepository, ChatRoomCategoryRepository, ChatRoomService],
   exports: [ChatService, ChatRoomService],
 })
+
+export class ChatModule {}

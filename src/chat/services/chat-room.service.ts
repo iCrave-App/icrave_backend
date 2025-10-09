@@ -26,7 +26,7 @@ export class ChatRoomService {
       ];
     }
 
-    const skip = (page - 1) * limit;
+    const skip = (Number(page) - 1) * Number(limit);
     const rooms = await this.chatRoomRepository.find(filter, null, {
       skip,
       limit: parseInt(limit.toString()),
@@ -42,7 +42,7 @@ export class ChatRoomService {
         page: parseInt(page.toString()),
         limit: parseInt(limit.toString()),
         total,
-        pages: Math.ceil(total / limit)
+        pages: Math.ceil(total / Number(limit))
       }
     };
   }
@@ -172,7 +172,7 @@ export class ChatRoomService {
     return room.members;
   }
 
-  async updateChatRoom(roomId: string, updateData: Partial<CreateChatRoomDto>, user: UserDocument) {
+  async updateChatRoom(roomId: string, updateData: Partial<CreateChatRoomDto>, user: UserDocument): Promise<any> {
     const room = await this.chatRoomRepository.findById(roomId);
     if (!room) {
       throw new BadRequestException('Chat room not found');

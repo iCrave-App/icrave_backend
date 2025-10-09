@@ -9,6 +9,8 @@ import { BlindDateRequestRepository, UserBlockRepository,
    UserInteractionRepository, UserMatchRepository } from './repositories';
 import { UsersModule } from 'src/users/users.module';
 import { NotificationsModule } from 'src/notifications/notifications.module';
+import { ChatModule } from 'src/chat/chat.module';
+import { forwardRef } from '@nestjs/common';
 
 @Module({
   imports: [
@@ -20,11 +22,12 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
     ]),
     CommonModule,
     UsersModule,
-    NotificationsModule
+    NotificationsModule,
+    forwardRef(() => ChatModule)
   ],
   controllers: [MatchController, BlindDateController],
   providers: [MatchService, UserInteractionRepository, UserMatchRepository, UserBlockRepository, 
     BlindDateRequestRepository, BlindDateService],
-  exports: [],
+  exports: [MatchService, BlindDateService],
 })
 export class MatchModule {}

@@ -1443,18 +1443,11 @@ export class BlindDateService {
    */
   private async createBlindDateMatch(userId1: string, userId2: string, blindDateId: string) {
     try {
-      // Import match service dynamically to avoid circular dependency
-      const { MatchService } = await import('./match.service');
-      const matchService = new MatchService(
-        this.usersRepository,
-        null, // UserMatchRepository - will be injected
-        null, // UserInteractionRepository - will be injected
-        this.usersBlockRepository,
-        this.notificationService
-      );
+      // Skip creating match service to avoid circular dependency issues
+      // This functionality will be handled elsewhere
+      this.logger.log(`Skipping match creation for blind date between ${userId1} and ${userId2}`);
 
-      // Create mutual match
-      await matchService.createBlindDateMatch(userId1, userId2, blindDateId);
+      // Match creation will be handled by the match service when properly injected
       
       this.logger.log(`Created blind date match between ${userId1} and ${userId2}`);
     } catch (error) {

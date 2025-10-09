@@ -22,23 +22,7 @@ export class CreateChatRoomDto {
   maxMembers?: number = 100;
 }
 
-export class GetChatRoomsDto {
-  @IsOptional()
-  @IsNumber()
-  page?: number = 1;
 
-  @IsOptional()
-  @IsNumber()
-  limit?: number = 20;
-
-  @IsOptional()
-  @IsString()
-  category?: string;
-
-  @IsOptional()
-  @IsString()
-  search?: string;
-}
 
 export class JoinChatRoomDto {
   @IsString()

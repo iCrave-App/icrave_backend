@@ -50,7 +50,7 @@ export class ChatService {
         conversationData.blindDateId = convertToObjectId(blindDateId);
       }
 
-      conversation = await this.conversationRepository.create(conversationData);
+      conversation = await this.conversationRepository.create(conversationData) as any;
       
       // Send safety message for blind date conversations
       if (isBlindDate) {

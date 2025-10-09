@@ -50,8 +50,8 @@ export abstract class AbstractRepository<TDocument extends Document> {
     return document;
   }
 
-  async findById(id: string) {
-    const document = await this.model.findById(id);
+  async findById(id: string, options: QueryOptions = {}) {
+    const document = await this.model.findById(id, {}, options);
     if (!document) {
       this.logger.warn('Document not found with id', id);
       throw new NotFoundException('Document not found.');
@@ -102,17 +102,17 @@ export abstract class AbstractRepository<TDocument extends Document> {
      await this.model.updateMany(filterQuery, update, { ...sessionOption });
   }
 
-  async find(filterQuery: FilterQuery<TDocument> = {}, options: QueryOptions = {}): Promise<TDocument[]> {
-    return (await this.model.find(filterQuery, options, { lean: true })) as TDocument[];
+  async find(filterQuery: FilterQuery<TDocument> = {}, projection: ProjectionType<TDocument> = {}, options: QueryOptions = {}): Promise<TDocument[]> {
+    return (await this.model.find(filterQuery, projection, { ...options, lean: true })) as TDocument[];
   }
 
   async findWithOptions(
     filterQuery: FilterQuery<TDocument> = {}, 
-    options: { skip?: number; limit?: number; distinct?: string } = {}
+    options: { skip?: number; limit?: number; distinct?: string; sort?: any; populate?: any } = {}
   ): Promise<
     TDocument[] | string[] // Adjust the type to handle the result of `distinct`
   > {
-    const { skip, limit, distinct } = options;
+    const { skip, limit, distinct, sort, populate } = options;
   
     if (distinct) {
       return await this.model.distinct(distinct, filterQuery).exec() as string[];
@@ -126,6 +126,12 @@ export abstract class AbstractRepository<TDocument extends Document> {
     }
     if (typeof limit === 'number') {
       query = query.limit(limit);
+    }
+    if (sort) {
+      query = query.sort(sort);
+    }
+    if (populate) {
+      query = query.populate(populate);
     }
   
     return await query.exec();
@@ -191,5 +197,14 @@ export abstract class AbstractRepository<TDocument extends Document> {
         lastPage: totalPages
       }
     };
+  }
+
+  async count(filterQuery: FilterQuery<TDocument> = {}) {
+    return await this.model.countDocuments(filterQuery);
+  }
+
+  async deleteOne(filterQuery: FilterQuery<TDocument>, session = null) {
+    const sessionOption = session ? { session } : {};
+    await this.model.deleteOne(filterQuery, { ...sessionOption });
   }
 }

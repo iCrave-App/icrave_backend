@@ -15,7 +15,7 @@ export class SettingsService {
     let settings = await this.userSettingsRepository.findByUserId(userId);
     
     if (!settings) {
-      settings = await this.userSettingsRepository.createDefaultSettings(convertToObjectId(userId));
+      settings = await this.userSettingsRepository.createDefaultSettings(userId);
     }
     
     return settings;
@@ -23,8 +23,8 @@ export class SettingsService {
 
   async updateNotificationSettings(userId: string, dto: UpdateNotificationSettingsDto) {
     const settings = await this.userSettingsRepository.updateSettings(
-      convertToObjectId(userId),
-      dto
+      userId,
+      dto as any
     );
 
     // Send notification about settings change
@@ -40,20 +40,20 @@ export class SettingsService {
   }
 
   async updatePrivacySettings(userId: string, dto: UpdatePrivacySettingsDto) {
-    return this.userSettingsRepository.updateSettings(convertToObjectId(userId), dto);
+    return this.userSettingsRepository.updateSettings(userId, dto);
   }
 
   async updateSearchSettings(userId: string, dto: UpdateSearchSettingsDto) {
-    return this.userSettingsRepository.updateSettings(convertToObjectId(userId), dto);
+    return this.userSettingsRepository.updateSettings(userId, dto);
   }
 
   async updateAppSettings(userId: string, dto: UpdateAppSettingsDto) {
-    return this.userSettingsRepository.updateSettings(convertToObjectId(userId), dto);
+    return this.userSettingsRepository.updateSettings(userId, dto);
   }
 
   async resetToDefaults(userId: string) {
     // Delete existing settings to trigger default creation
-    await this.userSettingsRepository.deleteOne({ userId: convertToObjectId(userId) });
+    await this.userSettingsRepository.deleteOne({ userId });
     return this.getUserSettings(userId);
   }
 

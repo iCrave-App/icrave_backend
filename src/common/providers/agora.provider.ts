@@ -10,7 +10,7 @@ export class AgoraProvider {
   private readonly restApiSecret = process.env.AGORA_REST_API_SECRET;
   private readonly baseUrl = 'https://api.agora.io/dev/v1';
 
-  generateRtcToken(channelName: string, uid: number = 0, role: RtcRole = RtcRole.PUBLISHER): string {
+  generateRtcToken(channelName: string, uid: number = 0, role: number = RtcRole.PUBLISHER): string {
     const expirationTimeInSeconds = 3600; // 1 hour
     const currentTimestamp = Math.floor(Date.now() / 1000);
     const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;

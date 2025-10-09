@@ -9,5 +9,5 @@ export interface ICreateConversation {
 }
 
 export interface IConversationResult {
-  conversation: Partial<ConversationDocument>;
+  conversation: any;
 }

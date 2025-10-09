@@ -451,7 +451,7 @@ export class MatchService {
     try {
       const userId = userDoc._id.toString();
       const { page = 1, limit = 10 } = options;
-      const skip = (page - 1) * limit;
+      const skip = (Number(page) - 1) * Number(limit);
 
       // Get users who liked me but I haven't interacted with yet
       const interactions = await this.userInteractionRepository.findWithOptions(
@@ -462,7 +462,7 @@ export class MatchService {
         },
         {
           skip,
-          limit,
+          limit: Number(limit),
           sort: { createdAt: -1 },
           populate: {
             path: 'fromUserId',
@@ -510,7 +510,7 @@ export class MatchService {
     try {
       const userId = userDoc._id.toString();
       const { page = 1, limit = 10 } = options;
-      const skip = (page - 1) * limit;
+      const skip = (Number(page) - 1) * Number(limit);
 
       // Get users I liked
       const interactions = await this.userInteractionRepository.findWithOptions(
@@ -520,7 +520,7 @@ export class MatchService {
         },
         {
           skip,
-          limit,
+          limit: Number(limit),
           sort: { createdAt: -1 },
           populate: {
             path: 'toUserId',
