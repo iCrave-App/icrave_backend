@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
@@ -6,11 +6,16 @@ import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums';
 import { UserDocument } from 'src/users/schemas';
 import { GetNotificationsDto } from './dto';
+import { SendNotificationDto } from './dto/send-notification.dto';
 import { NotificationsService } from './notifications.service';
+import { PushNotificationService } from './push-notification.service';
 
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly pushNotificationService: PushNotificationService
+  ) {}
 
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER, AccountType.ADMIN)
@@ -48,5 +53,16 @@ export class NotificationsController {
   ) {
     const response = await this.notificationsService.markNotificationAsRead(id, user._id.toString());
     return new SuccessResponse('Notification Marked as Read Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.ADMIN)
+  @Post('send')
+  async sendPushNotification(@Body() payload: SendNotificationDto) {
+    await this.pushNotificationService.sendPushNotificationWithPreference({
+      ...payload,
+      data: payload.data || {}
+    });
+    return new SuccessResponse('Push notification sent successfully');
   }
 }

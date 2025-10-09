@@ -8,6 +8,7 @@ import { convertToObjectId } from 'src/common/helpers/helpers';
 import { GetNotificationsDto } from './dto';
 import { IUserVerifiedEvent } from 'src/auth/events/user-verified.event';
 import { IPhoneVerificationPayload } from 'src/auth/interfaces/phone-verification-payload';
+import { NotificationHelper } from './notification.helper';
 
 @Injectable()
 export class NotificationsService {
@@ -16,11 +17,28 @@ export class NotificationsService {
   constructor(
     private readonly oneSignalService: OneSignalService,
     private readonly notificationRepository: NotificationRepository,
+    private readonly notificationHelper: NotificationHelper,
   ) {}
 
   async createNotification(payload: INotification) {
     const notification = await this.notificationRepository.create({ 
       ...payload, userId: convertToObjectId(payload.userId) });
+    return notification;
+  }
+
+  async createNotificationWithPush(payload: INotification & { notificationType?: string; pushTitle?: string; pushMessage?: string }) {
+    const notification = await this.createNotification(payload);
+    
+    if (payload.notificationType && payload.pushTitle && payload.pushMessage) {
+      await this.notificationHelper.sendNotificationByType(
+        payload.userId,
+        payload.notificationType,
+        payload.pushTitle,
+        payload.pushMessage,
+        { notificationId: notification._id.toString() }
+      );
+    }
+    
     return notification;
   }
 
@@ -118,6 +136,51 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(error);
     }
+  }
+
+  async sendNewMatchNotification(userId: string, matchUserName: string) {
+    const notification: INotification = {
+      title: "New Match!",
+      content: `You have a new match with ${matchUserName}`,
+      userId
+    };
+    await this.createNotification(notification);
+    await this.notificationHelper.sendNewMatchNotification(userId, matchUserName);
+  }
+
+  async sendMessageNotification(userId: string, senderName: string, message: string) {
+    const notification: INotification = {
+      title: `Message from ${senderName}`,
+      content: message,
+      userId
+    };
+    await this.createNotification(notification);
+    await this.notificationHelper.sendMessageNotification(userId, senderName, message);
+  }
+
+  async sendMessageLikeNotification(userId: string, likerName: string) {
+    const notification: INotification = {
+      title: "Message Liked!",
+      content: `${likerName} liked your message`,
+      userId
+    };
+    await this.createNotification(notification);
+    await this.notificationHelper.sendMessageLikeNotification(userId, likerName);
+  }
+
+  async sendNewLikeNotification(userId: string, likerName: string) {
+    const notification: INotification = {
+      title: "Someone likes you!",
+      content: `${likerName} liked your profile`,
+      userId
+    };
+    await this.createNotification(notification);
+    await this.notificationHelper.sendNewLikeNotification(userId, likerName);
+  }
+
+  async sendBlindDateNotification(notification: INotification) {
+    await this.createNotification(notification);
+    await this.notificationHelper.sendBlindDateNotification(notification);
   }
 
   private chunkArray<T>(array: T[], size: number): T[][] {

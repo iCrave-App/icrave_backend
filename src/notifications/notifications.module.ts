@@ -4,17 +4,22 @@ import { NotificationsController } from './notifications.controller';
 import { HandlebarsAdapter } from '@nestjs-modules/mailer/dist/adapters/handlebars.adapter';
 import { OneSignalModule } from 'onesignal-api-client-nest';
 import { EmailService } from './email.service';
+import { PushNotificationService } from './push-notification.service';
+import { NotificationHelper } from './notification.helper';
+import { NotificationListener } from './notification.listener';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { join } from 'path';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Notification, NotificationSchema } from './schemas';
 import { MongooseModule } from '@nestjs/mongoose';
 import { NotificationRepository } from './repositories';
+import { UsersModule } from 'src/users/users.module';
 
 @Module({
   controllers: [NotificationsController],
-  providers: [NotificationsService, EmailService, NotificationRepository],
+  providers: [NotificationsService, EmailService, NotificationRepository, PushNotificationService, NotificationHelper, NotificationListener],
   imports: [
+    UsersModule,
     MailerModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
@@ -50,6 +55,6 @@ import { NotificationRepository } from './repositories';
     }),
     MongooseModule.forFeature([{ name: Notification.name, schema: NotificationSchema }])
   ],
-  exports: [EmailService, NotificationsService],
+  exports: [EmailService, NotificationsService, PushNotificationService, NotificationHelper],
 })
 export class NotificationsModule {}

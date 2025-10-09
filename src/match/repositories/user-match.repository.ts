@@ -354,7 +354,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         );
         
         // Only show matches
-        includeIds = matchedUserIds.map(id => convertToObjectId(id.toString()));
+        includeIds = [...new Set(matchedUserIds.map(id => id.toString()))];
+        includeIds = includeIds.map(id => convertToObjectId(id.toString()));
       } else if (matchType === MatchType.LIKE) {
          // Get users who have liked the current user but haven't matched
         const likesReceived = await this.userInteractionRepository.findWithDistinct(
@@ -395,6 +396,22 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       if (matchType === MatchType.POTENTIAL) {
         // For potential matches, just exclude the list
         matchUserIdCondition = { matchUserId: { $nin: excludeIds } };
+      } else if (matchType === MatchType.MATCH) {
+        // For matches, check both directions
+        if (includeIds.length === 0) {
+          // No matches found, return condition that matches nothing
+          matchUserIdCondition = { _id: { $exists: false } };
+        } else {
+          matchUserIdCondition = {
+            $or: [
+              { matchUserId: { $in: includeIds } },
+              { 
+                userId: { $in: includeIds },       
+                matchUserId: userDoc._id
+              }
+            ]
+          };
+        }
       } else {
         // For matches and likes, include only specific users
         matchUserIdCondition = { matchUserId: { $in: includeIds } };

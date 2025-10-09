@@ -20,11 +20,11 @@ import { OnboardingQuestionCategory } from 'src/users/enums';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { INotification } from 'src/notifications/interfaces';
 import { NotificationType } from 'src/notifications/enums';
+import { NotificationHelper } from 'src/notifications/notification.helper';
 import { EmailService } from 'src/notifications/email.service';
 import { IBlindDateCancelledEmail, IBlindDateConfirmationEmail, IBlindDatePotentialMatchEvent, IBlindDateReminderEmail } from '../interfaces';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { BLIND_DATE_POTENTIAL_MATCH_EVENT } from 'src/common/constants';
-import { name } from 'ejs';
 
 @Injectable()
 export class BlindDateService {
@@ -37,7 +37,8 @@ export class BlindDateService {
     private readonly emailService: EmailService,
     private readonly usersBlockRepository: UserBlockRepository,
     private eventEmitter: EventEmitter2,
-    private readonly blindDateRequestRepository: BlindDateRequestRepository
+    private readonly blindDateRequestRepository: BlindDateRequestRepository,
+    private readonly notificationHelper: NotificationHelper
   ) {}
 
   async createBlindDateRequest(
@@ -153,6 +154,7 @@ export class BlindDateService {
           entityId: blindDateRequestId
         };
         await this.notificationService.createNotification(notification);
+        await this.notificationHelper.sendBlindDateNotification(notification);
       } else {
         // No good matches found, need admin review
         await this.blindDateRequestRepository.findOneAndUpdate(filter, {
@@ -169,6 +171,7 @@ export class BlindDateService {
           entityId: blindDateRequestId
         };
         await this.notificationService.createNotification(notification);
+        await this.notificationHelper.sendBlindDateNotification(notification);
 
         // TODO: Notify admins about manual matching needed
       }
@@ -524,6 +527,7 @@ export class BlindDateService {
           }
         };
         await this.notificationService.createNotification(notification);
+        await this.notificationHelper.sendBlindDateNotification(notification);
       }
       
       return result;
@@ -730,6 +734,7 @@ export class BlindDateService {
           entityId: blindDateId
         };
         await this.notificationService.createNotification(notification);
+        await this.notificationHelper.sendBlindDateNotification(notification);
       }
     } catch (error) {
       this.logger.error(`Failed to respond to request: ${error.message}`);
@@ -842,6 +847,7 @@ export class BlindDateService {
         }
       };
       await this.notificationService.createNotification(notification);
+      await this.notificationHelper.sendBlindDateNotification(notification);
 
       return {
         status: BlindDateStatus.DETAILS_PROVIDED,
@@ -915,9 +921,9 @@ export class BlindDateService {
             venue: `${blindDate.venue.name} (${blindDate.venue.address})`
           }
         };
-        await this.notificationService.createNotification(notification);
-                
-        
+        await this.notificationService.sendBlindDateNotification(notification);
+        await this.notificationHelper.sendBlindDateNotification(notification);
+
         // Send emails to both parties
         await this.sendBlindDateConfirmationEmails(blindDate as BlindDateRequestDocument);
 
@@ -1049,7 +1055,7 @@ export class BlindDateService {
           }
       };
       await this.notificationService.createNotification(notification);
-
+      await this.notificationHelper.sendBlindDateNotification(notification);
 
        const recipientNotification: INotification = {
           userId: recipient._id.toString(),
@@ -1064,7 +1070,8 @@ export class BlindDateService {
           }
       };
       await this.notificationService.createNotification(recipientNotification);
-      
+      await this.notificationHelper.sendBlindDateNotification(recipientNotification);
+
       // Send emails
       const emailPayload: IBlindDateReminderEmail = {
         email: requester.email,
@@ -1139,9 +1146,11 @@ export class BlindDateService {
         entityId: blindDateId
       };
       await this.notificationService.createNotification(notification);
+      await this.notificationHelper.sendBlindDateNotification(notification);
 
       notification.userId = blindDate.selectedMatchId.toString();
       await this.notificationService.createNotification(notification);
+      await this.notificationHelper.sendBlindDateNotification(notification);
     } catch (error) {
       this.logger.error(`Error requesting feedback: ${error.message}`);
     }
