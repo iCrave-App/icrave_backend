@@ -7,6 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { RefreshTokenGuard } from 'src/common/guards/refreshToken.guard';
@@ -20,6 +21,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccountType } from 'src/users/enums';
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private authService: AuthService) {}
@@ -28,6 +30,9 @@ export class AuthController {
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.ADMIN)
   @Post('register')
+  @ApiOperation({ summary: 'Register new user (Admin only)' })
+  @ApiResponse({ status: 201, description: 'User registered successfully' })
+  @ApiBearerAuth('JWT-auth')
   async register(@Body() createUserDto: RegisterUserDto) {
     const response = await this.authService.register(createUserDto);
     return new SuccessResponse(
@@ -38,6 +43,9 @@ export class AuthController {
 
   @HttpCode(200)
   @Post('email/login')
+  @ApiOperation({ summary: 'Login with email' })
+  @ApiResponse({ status: 200, description: 'Login successful' })
+  @ApiResponse({ status: 401, description: 'Invalid credentials' })
   async login(@Body() data: LoginUserDto) {
     const response = await this.authService.login(data);
     return new SuccessResponse('Login Successful', response);
@@ -74,6 +82,9 @@ export class AuthController {
 
   @UseGuards(RefreshTokenGuard)
   @Get('refresh')
+  @ApiOperation({ summary: 'Refresh access token' })
+  @ApiResponse({ status: 200, description: 'Token refreshed successfully' })
+  @ApiBearerAuth('JWT-auth')
   async refreshTokens(@Req() req: Request | any) {
     const userId = req.user['sub'];
     const refreshToken = req.user['refreshToken'];

@@ -23,7 +23,7 @@ export class ChatService {
 
   async createNewConversation(payload: ICreateConversation): Promise<IConversationResult> {
     try {
-      const { senderId, receiverId } = payload;
+      const { senderId, receiverId, isBlindDate = false, blindDateId } = payload;
       
       const users = [convertToObjectId(senderId), convertToObjectId(receiverId)];
       const filter: FilterQuery<ConversationDocument> = {
@@ -31,10 +31,32 @@ export class ChatService {
         $expr: { $eq: [{ $size: "$users" }, 2] }
       };
 
-      // const _conversation: Partial<ConversationDocument> = await this.conversationRepository.findOne(filter);
-      // if(_conversation) return  { conversation: _conversation };
+      let conversation = await this.conversationRepository.findOne(filter);
+      if (conversation) {
+        // Update existing conversation if it's now a blind date
+        if (isBlindDate && !conversation.isBlindDate) {
+          conversation = await this.conversationRepository.findOneAndUpdate(
+            { _id: conversation._id },
+            { isBlindDate: true, blindDateId: convertToObjectId(blindDateId) },
+            { new: true }
+          );
+        }
+        return { conversation };
+      }
 
-      const conversation = await this.conversationRepository.create({ users });
+      const conversationData: any = { users };
+      if (isBlindDate) {
+        conversationData.isBlindDate = true;
+        conversationData.blindDateId = convertToObjectId(blindDateId);
+      }
+
+      conversation = await this.conversationRepository.create(conversationData);
+      
+      // Send safety message for blind date conversations
+      if (isBlindDate) {
+        await this.sendBlindDateSafetyMessage(conversation._id.toString());
+      }
+      
       return { conversation };
     } catch (error) {
       this.logger.error(error);
@@ -164,6 +186,65 @@ export class ChatService {
     } catch (error) {
       this.logger.error(error);
       throw new BadRequestException(error);
+    }
+  }
+
+  // Admin methods
+  async getTotalMessages() {
+    return await this.messageRepository.countDocuments({});
+  }
+
+  async getMessagesThisMonth() {
+    const startOfMonth = new Date();
+    startOfMonth.setDate(1);
+    startOfMonth.setHours(0, 0, 0, 0);
+    
+    return await this.messageRepository.countDocuments({
+      createdAt: { $gte: startOfMonth }
+    });
+  }
+
+  /**
+   * Create blind date conversation with safety message
+   */
+  async createBlindDateConversation(userId1: string, userId2: string, blindDateId: string) {
+    try {
+      const conversation = await this.createNewConversation({
+        senderId: userId1,
+        receiverId: userId2,
+        isBlindDate: true,
+        blindDateId
+      });
+
+      return conversation;
+    } catch (error) {
+      this.logger.error(`Failed to create blind date conversation: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Send safety message at the beginning of blind date conversations
+   */
+  private async sendBlindDateSafetyMessage(conversationId: string) {
+    try {
+      const safetyMessage = `🛡️ **Blind Date Safety Reminder**\n\n` +
+        `• Meet in a public place for your first date\n` +
+        `• Tell a friend or family member about your plans\n` +
+        `• Trust your instincts - if something feels wrong, leave\n` +
+        `• Don't share personal information like your address\n` +
+        `• Have your own transportation arranged\n` +
+        `• Report any inappropriate behavior to our support team\n\n` +
+        `Have a safe and wonderful time! 💕`;
+
+      await this.messageRepository.create({
+        message: safetyMessage,
+        conversation: convertToObjectId(conversationId),
+        isSystemMessage: true,
+        messageType: 'safety_reminder'
+      });
+    } catch (error) {
+      this.logger.error(`Failed to send safety message: ${error.message}`);
     }
   }
 }

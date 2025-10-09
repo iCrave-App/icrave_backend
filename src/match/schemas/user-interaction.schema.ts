@@ -28,6 +28,12 @@ export class UserInteraction {
 
   @Prop({ type: Date })
   matchedAt: Date;
+
+  @Prop({ default: false })
+  isBlindDateMatch: boolean;
+
+  @Prop({ type: Types.ObjectId, ref: 'BlindDateRequest' })
+  blindDateId?: Types.ObjectId;
 }
 
 export const UserInteractionSchema = SchemaFactory.createForClass(UserInteraction);

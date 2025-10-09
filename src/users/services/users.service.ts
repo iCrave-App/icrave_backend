@@ -150,6 +150,91 @@ export class UsersService {
     await this.usersRepository.findOneAndUpdate({ _id: user._id }, { pushToken: payload.pushToken });
   }
 
+  async getUsersCount(filter?: FilterQuery<UserDocument>) {
+    return await this.usersRepository.count(filter || {});
+  }
+
+  async getNewUsersToday() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    
+    return await this.usersRepository.count({
+      createdAt: {
+        $gte: today,
+        $lt: tomorrow
+      }
+    });
+  }
+
+  async getAllUsersForAdmin(query: any) {
+    const { page = 1, limit = 10, search, status } = query;
+    const filter: FilterQuery<UserDocument> = {};
+    
+    if (search) {
+      filter.$or = [
+        { firstName: { $regex: search, $options: 'i' } },
+        { lastName: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } }
+      ];
+    }
+    
+    if (status) {
+      filter.accountStatus = status;
+    }
+    
+    const skip = (page - 1) * limit;
+    const users = await this.usersRepository.find(filter, null, {
+      skip,
+      limit: parseInt(limit),
+      sort: { createdAt: -1 }
+    });
+    
+    const total = await this.usersRepository.count(filter);
+    
+    return {
+      users,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total,
+        pages: Math.ceil(total / limit)
+      }
+    };
+  }
+
+  async banUser(userId: string, reason?: string) {
+    const user = await this.usersRepository.findById(userId);
+    if (!user) throw new BadRequestException('User not found');
+    
+    await this.usersRepository.findOneAndUpdate(
+      { _id: userId },
+      { 
+        accountStatus: AccountStatus.BANNED,
+        banReason: reason,
+        bannedAt: new Date()
+      }
+    );
+    
+    return { message: 'User banned successfully' };
+  }
+
+  async unbanUser(userId: string) {
+    const user = await this.usersRepository.findById(userId);
+    if (!user) throw new BadRequestException('User not found');
+    
+    await this.usersRepository.findOneAndUpdate(
+      { _id: userId },
+      { 
+        accountStatus: AccountStatus.ACTIVE,
+        $unset: { banReason: 1, bannedAt: 1 }
+      }
+    );
+    
+    return { message: 'User unbanned successfully' };
+  }
+
   async seedDummyData() {
     const sampleUserData: Partial<User>[] = [
       {

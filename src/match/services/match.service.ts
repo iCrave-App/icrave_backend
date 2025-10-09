@@ -394,4 +394,173 @@ export class MatchService {
       reason
     });
   }
+
+  /**
+   * Create automatic match for blind date participants
+   */
+  async createBlindDateMatch(userId1: string, userId2: string, blindDateId: string) {
+    try {
+      const user1Id = convertToObjectId(userId1);
+      const user2Id = convertToObjectId(userId2);
+
+      // Create mutual interactions marked as blind date match
+      await this.userInteractionRepository.create({
+        fromUserId: user1Id,
+        toUserId: user2Id,
+        interactionType: 'like',
+        isMatch: true,
+        matchedAt: new Date(),
+        isBlindDateMatch: true,
+        blindDateId: convertToObjectId(blindDateId)
+      });
+
+      await this.userInteractionRepository.create({
+        fromUserId: user2Id,
+        toUserId: user1Id,
+        interactionType: 'like',
+        isMatch: true,
+        matchedAt: new Date(),
+        isBlindDateMatch: true,
+        blindDateId: convertToObjectId(blindDateId)
+      });
+
+      this.logger.log(`Created blind date match between ${userId1} and ${userId2}`);
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to create blind date match: ${error.message}`);
+      throw error;
+    }
+  }
+
+  // Admin methods
+  async getTotalMatches() {
+    return await this.userInteractionRepository.countDocuments({ isMatch: true });
+  }
+
+  async getActiveMatches() {
+    const oneWeekAgo = new Date();
+    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+    
+    return await this.userInteractionRepository.countDocuments({
+      isMatch: true,
+      matchedAt: { $gte: oneWeekAgo }
+    });
+  }
+
+  async getUsersWhoLikedMe(userDoc: UserDocument, options: FindMatchesDto) {
+    try {
+      const userId = userDoc._id.toString();
+      const { page = 1, limit = 10 } = options;
+      const skip = (page - 1) * limit;
+
+      // Get users who liked me but I haven't interacted with yet
+      const interactions = await this.userInteractionRepository.findWithOptions(
+        {
+          toUserId: convertToObjectId(userId),
+          interactionType: { $in: ['like', 'superlike'] },
+          isMatch: false // Only non-matched likes
+        },
+        {
+          skip,
+          limit,
+          sort: { createdAt: -1 },
+          populate: {
+            path: 'fromUserId',
+            select: 'firstName age pictures location interests'
+          }
+        }
+      );
+
+      const users = interactions.map(interaction => {
+        const user = interaction.fromUserId as any;
+        return {
+          _id: user._id,
+          profile: {
+            firstName: user.firstName,
+            age: user.age,
+            pictures: user.pictures || [],
+            interests: user.interests || []
+          },
+          distance: this.calculateDistance(userDoc.location, user.location),
+          matchScore: Math.floor(Math.random() * 100), // Placeholder
+          isLikedByMe: false,
+          likedAt: interaction.createdAt,
+          interactionType: interaction.interactionType
+        };
+      });
+
+      return {
+        data: users,
+        pagination: {
+          page,
+          limit,
+          total: await this.userInteractionRepository.countDocuments({
+            toUserId: convertToObjectId(userId),
+            interactionType: { $in: ['like', 'superlike'] },
+            isMatch: false
+          })
+        }
+      };
+    } catch (error) {
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  async getUsersILiked(userDoc: UserDocument, options: FindMatchesDto) {
+    try {
+      const userId = userDoc._id.toString();
+      const { page = 1, limit = 10 } = options;
+      const skip = (page - 1) * limit;
+
+      // Get users I liked
+      const interactions = await this.userInteractionRepository.findWithOptions(
+        {
+          fromUserId: convertToObjectId(userId),
+          interactionType: { $in: ['like', 'superlike'] }
+        },
+        {
+          skip,
+          limit,
+          sort: { createdAt: -1 },
+          populate: {
+            path: 'toUserId',
+            select: 'firstName age pictures location interests'
+          }
+        }
+      );
+
+      const users = interactions.map(interaction => {
+        const user = interaction.toUserId as any;
+        return {
+          _id: user._id,
+          profile: {
+            firstName: user.firstName,
+            age: user.age,
+            pictures: user.pictures || [],
+            interests: user.interests || []
+          },
+          distance: this.calculateDistance(userDoc.location, user.location),
+          matchScore: Math.floor(Math.random() * 100), // Placeholder
+          isLikedByMe: true,
+          likedAt: interaction.createdAt,
+          interactionType: interaction.interactionType,
+          isMatch: interaction.isMatch
+        };
+      });
+
+      return {
+        data: users,
+        pagination: {
+          page,
+          limit,
+          total: await this.userInteractionRepository.countDocuments({
+            fromUserId: convertToObjectId(userId),
+            interactionType: { $in: ['like', 'superlike'] }
+          })
+        }
+      };
+    } catch (error) {
+      ExceptionHelper.handleException(error);
+    }
+  }
 }
