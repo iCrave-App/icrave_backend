@@ -53,6 +53,8 @@ export class AuthController {
 
   @HttpCode(200)
   @Post('phone/login')
+  @ApiOperation({ summary: 'Login with phone number' })
+  @ApiResponse({ status: 200, description: 'OTP sent successfully' })
   async phoneLogin(@Body() data: LoginPhoneDto) {
     const response = await this.authService.signInWithPhone(data);
     return new SuccessResponse('OTP Sent Successfully', response);
@@ -60,6 +62,8 @@ export class AuthController {
 
   @HttpCode(200)
   @Post('phone/verify')
+  @ApiOperation({ summary: 'Verify phone number with OTP' })
+  @ApiResponse({ status: 200, description: 'Phone verified successfully' })
   async verifyPhone(@Body() data: VerifyPhoneDto) {
     const response = await this.authService.verifyPhoneNumber(data);
     return new SuccessResponse('Phone Number Verified Successfully', response);
@@ -67,6 +71,8 @@ export class AuthController {
 
   @HttpCode(200)
   @Post('google')
+  @ApiOperation({ summary: 'Authenticate with Google' })
+  @ApiResponse({ status: 200, description: 'Google authentication successful' })
   async googleAuth(@Body() data: GoogleAuthDto) {
     const response = await this.authService.authenticateWithGoogle(data);
     return new SuccessResponse('Google Auth Successful', response);
