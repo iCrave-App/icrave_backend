@@ -106,7 +106,7 @@ export class MatchService {
 
       if (response2) {
         const question = questions.find(x => x._id.toString() === response1._id.toString());
-        const weight = question.weightage;
+        const weight = question?.weightage ?? 1;
         totalWeight += weight;
 
         if (response1.answer === response2.answer) {
