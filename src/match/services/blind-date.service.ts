@@ -25,6 +25,7 @@ import { EmailService } from 'src/notifications/email.service';
 import { IBlindDateCancelledEmail, IBlindDateConfirmationEmail, IBlindDatePotentialMatchEvent, IBlindDateReminderEmail } from '../interfaces';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { BLIND_DATE_POTENTIAL_MATCH_EVENT } from 'src/common/constants';
+import { UsersService } from 'src/users/services';
 
 @Injectable()
 export class BlindDateService {
@@ -32,6 +33,7 @@ export class BlindDateService {
 
   constructor(
     private readonly usersRepository: UsersRepository,
+    private readonly usersService: UsersService,
     private readonly physicalAppearanceRepository: PhysicalAppearanceRepository,
     private readonly notificationService: NotificationsService,
     private readonly emailService: EmailService,
@@ -720,7 +722,7 @@ export class BlindDateService {
           "suggestedMatches.userId": user._id
         }, {
             $set: { 
-              status: BlindDateStatus.PLANNING,
+              status: BlindDateStatus.CONFIRMED,
               "suggestedMatches.$.status": MatchStatus.MATCHED
             }
         });
@@ -735,6 +737,11 @@ export class BlindDateService {
         };
         await this.notificationService.createNotification(notification);
         await this.notificationHelper.sendBlindDateNotification(notification);
+
+        const token = await this.usersService.generateRtmToken(user);
+        const requester = await this.usersRepository.findById(notification.userId);
+
+        return { token, requesterAgoraUsername: requester?.agoraUsername }
       }
     } catch (error) {
       this.logger.error(`Failed to respond to request: ${error.message}`);
@@ -903,9 +910,7 @@ export class BlindDateService {
       } else {
         // Requester confirmed the date details
         await this.blindDateRequestRepository.updateOne(filter, {
-          status: BlindDateStatus.CONFIRMED,
-          requesterConfirmed: true,
-          recipientConfirmed: true
+          status: BlindDateStatus.CONFIRMED
         });
 
         // Notify recipient
