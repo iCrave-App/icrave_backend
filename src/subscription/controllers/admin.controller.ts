@@ -18,13 +18,15 @@ import { AccessTokenGuard } from '../../common/guards/accessToken.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AccountType } from '../../users/enums/account-type.enum';
 import { AdminService } from '../services/admin.service';
+import { CreateSubscriptionPlanCategoryDto } from '../dto/admin/create-subscription-plan-category.dto';
+import { UpdateSubscriptionPlanCategoryDto } from '../dto/admin/update-subscription-plan-category.dto';
 import {
   CreateSubscriptionPlanDto,
   UpdateSubscriptionPlanDto,
   CreateFeatureDto,
   UpdateFeatureDto,
-  CreatePlanFeatureDto,
-  BulkPlanFeatureDto,
+  CreateCategoryFeatureDto,
+  UpdateCategoryFeatureDto,
 } from '../dto/admin';
 import { SuccessResponse } from '../../common/helpers/SuccessResponse';
 
@@ -153,7 +155,7 @@ export class AdminController {
   }
 
   @Delete('plans/:id')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   async deleteSubscriptionPlan(@Param('id') id: string) {
     this.logger.log(`Deleting subscription plan: ${id}`);
     
@@ -164,25 +166,6 @@ export class AdminController {
       return new SuccessResponse('Subscription plan deleted successfully');
     } catch (error) {
       this.logger.error(`Failed to delete subscription plan: ${error.message}`, error.stack);
-      throw error;
-    }
-  }
-
-  @Post('plans/:sourcePlanId/clone')
-  @HttpCode(HttpStatus.CREATED)
-  async cloneSubscriptionPlan(
-    @Param('sourcePlanId') sourcePlanId: string,
-    @Body() newPlanData: CreateSubscriptionPlanDto,
-  ) {
-    this.logger.log(`Cloning subscription plan: ${sourcePlanId}`);
-    
-    try {
-      const plan = await this.adminService.cloneSubscriptionPlan(sourcePlanId, newPlanData);
-      
-      this.logger.log(`Successfully cloned subscription plan: ${plan._id}`);
-      return new SuccessResponse('Subscription plan cloned successfully', plan);
-    } catch (error) {
-      this.logger.error(`Failed to clone subscription plan: ${error.message}`, error.stack);
       throw error;
     }
   }
@@ -350,7 +333,7 @@ export class AdminController {
   }
 
   @Delete('features/:id')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   async deleteFeature(@Param('id') id: string) {
     this.logger.log(`Deleting feature: ${id}`);
     
@@ -365,183 +348,258 @@ export class AdminController {
     }
   }
 
-  // Plan-Feature Association Management Endpoints
+  // Category-Feature Association Management Endpoints
 
-  @Post('plans/:planId/features')
+  @Post('categories/:categoryId/features')
   @HttpCode(HttpStatus.CREATED)
-  async associateFeatureWithPlan(
-    @Param('planId') planId: string,
-    @Body() dto: Omit<CreatePlanFeatureDto, 'subscriptionPlanId'>,
+  async associateFeatureWithCategory(
+    @Param('categoryId') categoryId: string,
+    @Body() dto: Omit<CreateCategoryFeatureDto, 'categoryId'>,
   ) {
-    this.logger.log(`Associating feature ${dto.featureId} with plan ${planId}`);
+    this.logger.log(`Associating feature ${dto.featureId} with category ${categoryId}`);
     
     try {
-      const association = await this.adminService.associateFeatureWithPlan({
+      const association = await this.adminService.associateFeatureWithCategory({
         ...dto,
-        subscriptionPlanId: planId,
+        categoryId,
       });
       
-      this.logger.log(`Successfully associated feature with plan: ${association._id}`);
-      return new SuccessResponse('Feature associated with plan successfully', association);
+      this.logger.log(`Successfully associated feature with category: ${association._id}`);
+      return new SuccessResponse('Feature associated with category successfully', association);
     } catch (error) {
-      this.logger.error(`Failed to associate feature with plan: ${error.message}`, error.stack);
+      this.logger.error(`Failed to associate feature with category: ${error.message}`, error.stack);
       throw error;
     }
   }
 
-  @Post('plans/:planId/features/bulk')
-  @HttpCode(HttpStatus.CREATED)
-  async bulkAssociateFeatures(
-    @Param('planId') planId: string,
-    @Body() dto: Omit<BulkPlanFeatureDto, 'subscriptionPlanId'>,
-  ) {
-    this.logger.log(`Bulk associating ${dto.features.length} features with plan ${planId}`);
-    
-    try {
-      const associations = await this.adminService.bulkAssociateFeatures({
-        ...dto,
-        subscriptionPlanId: planId,
-      });
-      
-      this.logger.log(`Successfully bulk associated ${associations.length} features with plan`);
-      return new SuccessResponse('Features associated with plan successfully', associations);
-    } catch (error) {
-      this.logger.error(`Failed to bulk associate features with plan: ${error.message}`, error.stack);
-      throw error;
-    }
-  }
-
-  @Get('plans/:planId/features')
-  async getPlanFeatures(
-    @Param('planId') planId: string,
+  @Get('categories/:categoryId/features')
+  async getCategoryFeatures(
+    @Param('categoryId') categoryId: string,
     @Query('includeInactive', new DefaultValuePipe(false), ParseBoolPipe) includeInactive: boolean,
   ) {
-    this.logger.log(`Retrieving features for plan: ${planId} (includeInactive: ${includeInactive})`);
+    this.logger.log(`Retrieving features for category: ${categoryId} (includeInactive: ${includeInactive})`);
     
     try {
-      const features = await this.adminService.getPlanFeatures(planId, includeInactive);
+      const features = await this.adminService.getCategoryFeatures(categoryId, includeInactive);
       
-      this.logger.log(`Successfully retrieved ${features.length} features for plan`);
-      return new SuccessResponse('Plan features retrieved successfully', features);
+      this.logger.log(`Successfully retrieved ${features.length} features for category`);
+      return new SuccessResponse('Category features retrieved successfully', features);
     } catch (error) {
-      this.logger.error(`Failed to retrieve plan features: ${error.message}`, error.stack);
+      this.logger.error(`Failed to retrieve category features: ${error.message}`, error.stack);
       throw error;
     }
   }
 
-  @Get('plans/:planId/entitlements')
-  async getFeatureEntitlements(@Param('planId') planId: string) {
-    this.logger.log(`Retrieving feature entitlements for plan: ${planId}`);
+  @Get('categories/with-features')
+  async getCategoriesWithFeatures() {
+    this.logger.log('Retrieving categories with their features');
     
     try {
-      const entitlements = await this.adminService.getFeatureEntitlements(planId);
+      const categoriesWithFeatures = await this.adminService.getCategoriesWithFeatures();
       
-      this.logger.log(`Successfully retrieved ${entitlements.length} entitlements for plan`);
-      return new SuccessResponse('Feature entitlements retrieved successfully', entitlements);
+      this.logger.log(`Successfully retrieved ${categoriesWithFeatures.length} categories with features`);
+      return new SuccessResponse('Categories with features retrieved successfully', categoriesWithFeatures);
     } catch (error) {
-      this.logger.error(`Failed to retrieve feature entitlements: ${error.message}`, error.stack);
+      this.logger.error(`Failed to retrieve categories with features: ${error.message}`, error.stack);
       throw error;
     }
   }
 
-  @Put('plans/:planId/features/:featureId')
-  async updatePlanFeatureConfiguration(
-    @Param('planId') planId: string,
+  @Get('features/:featureId/categories')
+  async getFeatureCategories(@Param('featureId') featureId: string) {
+    this.logger.log(`Retrieving categories for feature: ${featureId}`);
+    
+    try {
+      const categories = await this.adminService.getFeatureCategories(featureId);
+      
+      this.logger.log(`Successfully retrieved ${categories.length} categories for feature`);
+      return new SuccessResponse('Feature categories retrieved successfully', categories);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve feature categories: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Put('categories/:categoryId/features/:featureId')
+  async updateCategoryFeature(
+    @Param('categoryId') categoryId: string,
     @Param('featureId') featureId: string,
-    @Body('configuration') configuration: Record<string, any>,
+    @Body() dto: UpdateCategoryFeatureDto,
   ) {
-    this.logger.log(`Updating configuration for plan ${planId} feature ${featureId}`);
+    this.logger.log(`Updating category feature association: ${categoryId}-${featureId}`);
     
     try {
-      const association = await this.adminService.updatePlanFeatureConfiguration(
-        planId,
-        featureId,
-        configuration,
-      );
+      const association = await this.adminService.updateCategoryFeature(categoryId, featureId, dto);
       
-      this.logger.log(`Successfully updated plan feature configuration: ${association._id}`);
-      return new SuccessResponse('Plan feature configuration updated successfully', association);
+      this.logger.log(`Successfully updated category feature association: ${association._id}`);
+      return new SuccessResponse('Category feature association updated successfully', association);
     } catch (error) {
-      this.logger.error(`Failed to update plan feature configuration: ${error.message}`, error.stack);
+      this.logger.error(`Failed to update category feature association: ${error.message}`, error.stack);
       throw error;
     }
   }
 
-  @Put('plans/:planId/features/:featureId/status')
-  async togglePlanFeatureStatus(
-    @Param('planId') planId: string,
-    @Param('featureId') featureId: string,
-    @Body('isActive') isActive: boolean,
-  ) {
-    this.logger.log(`Toggling status for plan ${planId} feature ${featureId} to ${isActive}`);
-    
-    try {
-      const association = await this.adminService.togglePlanFeatureStatus(
-        planId,
-        featureId,
-        isActive,
-      );
-      
-      this.logger.log(`Successfully toggled plan feature status: ${association._id}`);
-      return new SuccessResponse('Plan feature status updated successfully', association);
-    } catch (error) {
-      this.logger.error(`Failed to toggle plan feature status: ${error.message}`, error.stack);
-      throw error;
-    }
-  }
-
-  @Post('plans/:planId/features/validate')
-  async validateAssociationConflicts(
-    @Param('planId') planId: string,
-    @Body('featureIds') featureIds: string[],
-  ) {
-    this.logger.log(`Validating association conflicts for plan ${planId} with ${featureIds.length} features`);
-    
-    try {
-      const conflicts = await this.adminService.validateAssociationConflicts(planId, featureIds);
-      
-      this.logger.log(`Validation completed, found ${conflicts.length} conflicts`);
-      return new SuccessResponse('Association validation completed', { conflicts });
-    } catch (error) {
-      this.logger.error(`Failed to validate association conflicts: ${error.message}`, error.stack);
-      throw error;
-    }
-  }
-
-  @Delete('plans/:planId/features/:featureId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async removeFeatureFromPlan(
-    @Param('planId') planId: string,
+  @Delete('categories/:categoryId/features/:featureId')
+  @HttpCode(HttpStatus.OK)
+  async removeFeatureFromCategory(
+    @Param('categoryId') categoryId: string,
     @Param('featureId') featureId: string,
   ) {
-    this.logger.log(`Removing feature ${featureId} from plan ${planId}`);
+    this.logger.log(`Removing feature ${featureId} from category ${categoryId}`);
     
     try {
-      await this.adminService.removeFeatureFromPlan(planId, featureId);
+      await this.adminService.removeFeatureFromCategory(categoryId, featureId);
       
-      this.logger.log(`Successfully removed feature from plan`);
-      return new SuccessResponse('Feature removed from plan successfully');
+      this.logger.log(`Successfully removed feature from category`);
+      return new SuccessResponse('Feature removed from category successfully');
     } catch (error) {
-      this.logger.error(`Failed to remove feature from plan: ${error.message}`, error.stack);
+      this.logger.error(`Failed to remove feature from category: ${error.message}`, error.stack);
       throw error;
     }
   }
 
-  @Delete('plans/:planId/features/bulk')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async bulkRemoveFeatures(
-    @Param('planId') planId: string,
-    @Body('featureIds') featureIds: string[],
-  ) {
-    this.logger.log(`Bulk removing ${featureIds.length} features from plan ${planId}`);
+  // Subscription Plan Category Management Endpoints
+
+  @Post('categories')
+  @HttpCode(HttpStatus.CREATED)
+  async createSubscriptionPlanCategory(@Body() dto: CreateSubscriptionPlanCategoryDto) {
+    this.logger.log(`Creating subscription plan category: ${dto.name}`);
     
     try {
-      await this.adminService.bulkRemoveFeatures(planId, featureIds);
+      const category = await this.adminService.createSubscriptionPlanCategory(dto);
       
-      this.logger.log(`Successfully bulk removed features from plan`);
-      return new SuccessResponse('Features removed from plan successfully');
+      this.logger.log(`Successfully created subscription plan category: ${category._id}`);
+      return new SuccessResponse('Subscription plan category created successfully', category);
     } catch (error) {
-      this.logger.error(`Failed to bulk remove features from plan: ${error.message}`, error.stack);
+      this.logger.error(`Failed to create subscription plan category: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Get('categories')
+  async getAllSubscriptionPlanCategories(
+    @Query('isActive') isActive?: string,
+  ) {
+    this.logger.log(`Retrieving subscription plan categories (isActive: ${isActive})`);
+    
+    try {
+      const categories = await this.adminService.getCategoriesWithPlanCounts(isActive);
+      
+      this.logger.log(`Successfully retrieved ${categories.length} categories with plan counts`);
+      return new SuccessResponse('Categories with plan counts retrieved successfully', categories);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve categories with plan counts: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Get('categories/:id/with-features')
+  async getCategoryWithFeatures(@Param('id') id: string) {
+    this.logger.log(`Retrieving category with features: ${id}`);
+    
+    try {
+      const result = await this.adminService.getCategoryWithFeatures(id);
+      
+      this.logger.log(`Successfully retrieved category with features: ${result.category._id}`);
+      return new SuccessResponse('Category with features retrieved successfully', result);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve category with features: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Get('categories/simple')
+  async getAllSubscriptionPlanCategoriesSimple(
+    @Query('isActive') isActive?: string,
+  ) {
+    this.logger.log(`Retrieving simple subscription plan categories (isActive: ${isActive})`);
+    
+    try {
+      const categories = await this.adminService.getAllSubscriptionPlanCategories(isActive);
+      
+      this.logger.log(`Successfully retrieved ${categories.length} subscription plan categories`);
+      return new SuccessResponse('Subscription plan categories retrieved successfully', categories);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve subscription plan categories: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Get('categories/active')
+  async getActiveSubscriptionPlanCategories() {
+    this.logger.log('Retrieving active subscription plan categories');
+    
+    try {
+      const categories = await this.adminService.getActiveSubscriptionPlanCategories();
+      
+      this.logger.log(`Successfully retrieved ${categories.length} active subscription plan categories`);
+      return new SuccessResponse('Active subscription plan categories retrieved successfully', categories);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve active subscription plan categories: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Get('categories/plans-grouped')
+  async getPlansGroupedByCategory() {
+    this.logger.log('Retrieving subscription plans grouped by category');
+    
+    try {
+      const groupedPlans = await this.adminService.getPlansGroupedByCategory();
+      
+      this.logger.log(`Successfully retrieved plans grouped by ${groupedPlans.length} categories`);
+      return new SuccessResponse('Plans grouped by category retrieved successfully', groupedPlans);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve plans grouped by category: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Get('categories/:id')
+  async getSubscriptionPlanCategory(@Param('id') id: string) {
+    this.logger.log(`Retrieving subscription plan category: ${id}`);
+    
+    try {
+      const category = await this.adminService.getSubscriptionPlanCategory(id);
+      
+      this.logger.log(`Successfully retrieved subscription plan category: ${category._id}`);
+      return new SuccessResponse('Subscription plan category retrieved successfully', category);
+    } catch (error) {
+      this.logger.error(`Failed to retrieve subscription plan category: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Put('categories/:id')
+  async updateSubscriptionPlanCategory(
+    @Param('id') id: string,
+    @Body() dto: UpdateSubscriptionPlanCategoryDto,
+  ) {
+    this.logger.log(`Updating subscription plan category: ${id}`);
+    
+    try {
+      const category = await this.adminService.updateSubscriptionPlanCategory(id, dto);
+      
+      this.logger.log(`Successfully updated subscription plan category: ${category._id}`);
+      return new SuccessResponse('Subscription plan category updated successfully', category);
+    } catch (error) {
+      this.logger.error(`Failed to update subscription plan category: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  @Delete('categories/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteSubscriptionPlanCategory(@Param('id') id: string) {
+    this.logger.log(`Deleting subscription plan category: ${id}`);
+    
+    try {
+      await this.adminService.deleteSubscriptionPlanCategory(id);
+      
+      this.logger.log(`Successfully deleted subscription plan category: ${id}`);
+      return new SuccessResponse('Subscription plan category deleted successfully');
+    } catch (error) {
+      this.logger.error(`Failed to delete subscription plan category: ${error.message}`, error.stack);
       throw error;
     }
   }

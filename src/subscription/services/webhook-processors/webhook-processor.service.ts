@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
-import { WebhookEventDto, WebhookEventType } from '../dto/webhook';
-import { UserSubscriptionRepository } from '../repositories/user-subscription.repository';
-import { SubscriptionPlanRepository } from '../repositories/subscription-plan.repository';
-import { UsersRepository } from '../../users/repositories/users.repository';
+import { WebhookEventDto, WebhookEventType } from '../../dto/webhook';
+import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
+import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
+import { UsersRepository } from '../../../users/repositories/users.repository';
 
 /**
  * Interface for webhook event processing result
@@ -52,22 +52,22 @@ export abstract class BaseWebhookProcessor {
    * @returns Promise<WebhookProcessingResult>
    */
   async processEvent(webhookEvent: WebhookEventDto): Promise<WebhookProcessingResult> {
-    const eventId = webhookEvent.id || this.generateEventId(webhookEvent);
+    const eventId = webhookEvent.event.id || this.generateEventId(webhookEvent);
     const startTime = Date.now();
 
     this.logger.log('Processing webhook event', {
       eventId,
-      eventType: webhookEvent.event_type,
-      appUserId: webhookEvent.event.subscriber.original_app_user_id,
+      eventType: webhookEvent.event.type,
+      appUserId: webhookEvent.event.app_user_id,
     });
 
     try {
       // Check for idempotency
-      const existingResult = this.checkIdempotency(eventId, webhookEvent.event_type);
+      const existingResult = this.checkIdempotency(eventId, webhookEvent.event.type);
       if (existingResult) {
         this.logger.log('Event already processed (idempotent)', {
           eventId,
-          eventType: webhookEvent.event_type,
+          eventType: webhookEvent.event.type,
           originalProcessedAt: existingResult.processedAt,
         });
         return existingResult.result;
@@ -80,13 +80,13 @@ export abstract class BaseWebhookProcessor {
       const result = await this.processWithTransaction(webhookEvent);
 
       // Store idempotency record
-      this.storeIdempotencyRecord(eventId, webhookEvent.event_type, result);
+      this.storeIdempotencyRecord(eventId, webhookEvent.event.type, result);
 
       // Log successful processing
       const processingTime = Date.now() - startTime;
       this.logger.log('Webhook event processed successfully', {
         eventId,
-        eventType: webhookEvent.event_type,
+        eventType: webhookEvent.event.type,
         processingTimeMs: processingTime,
         result: result.message,
       });
@@ -100,8 +100,8 @@ export abstract class BaseWebhookProcessor {
         eventId,
         error: error.message,
         details: {
-          eventType: webhookEvent.event_type,
-          appUserId: webhookEvent.event.subscriber.original_app_user_id,
+          eventType: webhookEvent.event.type,
+          appUserId: webhookEvent.event.app_user_id,
           processingTimeMs: processingTime,
         },
       };
@@ -109,16 +109,16 @@ export abstract class BaseWebhookProcessor {
       // Log error with context
       this.logger.error('Webhook event processing failed', {
         eventId,
-        eventType: webhookEvent.event_type,
+        eventType: webhookEvent.event.type,
         error: error.message,
         stack: error.stack,
         processingTimeMs: processingTime,
-        appUserId: webhookEvent.event.subscriber.original_app_user_id,
+        appUserId: webhookEvent.event.app_user_id,
       });
 
       // Store failed result for idempotency (prevent retries of permanently failed events)
       if (this.shouldStoreFailedResult(error)) {
-        this.storeIdempotencyRecord(eventId, webhookEvent.event_type, errorResult);
+        this.storeIdempotencyRecord(eventId, webhookEvent.event.type, errorResult);
       }
 
       // Don't throw - let RevenueCat retry transient failures
@@ -144,12 +144,12 @@ export abstract class BaseWebhookProcessor {
    */
   protected async validateEventProcessing(webhookEvent: WebhookEventDto): Promise<void> {
     // Base validation - ensure required data is present
-    if (!webhookEvent.event.subscriber.original_app_user_id) {
+    if (!webhookEvent.event.app_user_id) {
       throw new Error('Missing app user ID in webhook event');
     }
 
     // Validate timestamp is not too old (prevent replay attacks)
-    const eventTimestamp = new Date(webhookEvent.event_timestamp_ms);
+    const eventTimestamp = new Date(webhookEvent.event.event_timestamp_ms);
     const now = new Date();
     const maxAge = 60 * 60 * 1000; // 1 hour in milliseconds
 
@@ -177,14 +177,14 @@ export abstract class BaseWebhookProcessor {
       if (result.success) {
         await session.commitTransaction();
         this.logger.debug('Transaction committed successfully', {
-          eventId: webhookEvent.id,
-          eventType: webhookEvent.event_type,
+          eventId: webhookEvent.event.id,
+          eventType: webhookEvent.event.type,
         });
       } else {
         await session.abortTransaction();
         this.logger.warn('Transaction aborted due to processing failure', {
-          eventId: webhookEvent.id,
-          eventType: webhookEvent.event_type,
+          eventId: webhookEvent.event.id,
+          eventType: webhookEvent.event.type,
           error: result.error,
         });
       }
@@ -193,8 +193,8 @@ export abstract class BaseWebhookProcessor {
     } catch (error) {
       await session.abortTransaction();
       this.logger.error('Transaction aborted due to error', {
-        eventId: webhookEvent.id,
-        eventType: webhookEvent.event_type,
+        eventId: webhookEvent.event.id,
+        eventType: webhookEvent.event.type,
         error: error.message,
       });
       throw error;
@@ -269,9 +269,9 @@ export abstract class BaseWebhookProcessor {
    * @returns Generated event ID
    */
   private generateEventId(webhookEvent: WebhookEventDto): string {
-    const timestamp = webhookEvent.event_timestamp_ms;
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
-    const eventType = webhookEvent.event_type;
+    const timestamp = webhookEvent.event.event_timestamp_ms;
+    const appUserId = webhookEvent.event.app_user_id;
+    const eventType = webhookEvent.event.type;
     
     // Create a deterministic ID based on event data
     const crypto = require('crypto');

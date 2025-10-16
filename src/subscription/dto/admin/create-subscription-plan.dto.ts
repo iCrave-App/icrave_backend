@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsBoolean, IsEnum, IsObject, MaxLength, Min, Matches } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsBoolean, IsEnum, IsObject, IsMongoId, MaxLength, Min, Matches } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class CreateSubscriptionPlanDto {
@@ -6,6 +6,9 @@ export class CreateSubscriptionPlanDto {
   @MaxLength(100)
   @Transform(({ value }) => value?.trim())
   name: string;
+
+  @IsMongoId()
+  categoryId: string;
 
   @IsString()
   @MaxLength(500)

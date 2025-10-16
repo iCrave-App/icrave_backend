@@ -18,8 +18,52 @@ export class SubscriptionPlanRepository extends AbstractRepository<SubscriptionP
   async findActivePlans(): Promise<SubscriptionPlanDocument[]> {
     return this.subscriptionPlanModel
       .find({ isActive: true })
+      .populate('categoryId')
       .sort({ displayOrder: 1, createdAt: 1 })
       .exec();
+  }
+
+  async findActivePlansByCategory(categoryId: string): Promise<SubscriptionPlanDocument[]> {
+    return this.subscriptionPlanModel
+      .find({ categoryId, isActive: true })
+      .populate('categoryId')
+      .sort({ displayOrder: 1, createdAt: 1 })
+      .exec();
+  }
+
+  async findActivePlansGroupedByCategory(): Promise<any[]> {
+    return this.subscriptionPlanModel.aggregate([
+      {
+        $match: { isActive: true }
+      },
+      {
+        $lookup: {
+          from: 'subscription_plan_categories',
+          localField: 'categoryId',
+          foreignField: '_id',
+          as: 'category'
+        }
+      },
+      {
+        $unwind: '$category'
+      },
+      {
+        $match: { 'category.isActive': true }
+      },
+      {
+        $sort: { 'category.displayOrder': 1, displayOrder: 1 }
+      },
+      {
+        $group: {
+          _id: '$category._id',
+          category: { $first: '$category' },
+          plans: { $push: '$$ROOT' }
+        }
+      },
+      {
+        $sort: { 'category.displayOrder': 1 }
+      }
+    ]).exec();
   }
 
   async findByRevenueCatProductId(productId: string): Promise<SubscriptionPlanDocument | null> {
@@ -41,6 +85,7 @@ export class SubscriptionPlanRepository extends AbstractRepository<SubscriptionP
   async findAllOrdered(): Promise<SubscriptionPlanDocument[]> {
     return this.subscriptionPlanModel
       .find()
+      .populate('categoryId')
       .sort({ displayOrder: 1, createdAt: 1 })
       .exec();
   }

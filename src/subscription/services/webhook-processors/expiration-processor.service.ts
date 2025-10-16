@@ -2,11 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { BaseWebhookProcessor, WebhookProcessingResult } from './webhook-processor.service';
-import { WebhookEventDto } from '../dto/webhook';
-import { UserSubscriptionRepository } from '../repositories/user-subscription.repository';
-import { SubscriptionPlanRepository } from '../repositories/subscription-plan.repository';
-import { UsersRepository } from '../../users/repositories/users.repository';
-import { SubscriptionStatus } from '../schemas/user-subscription.schema';
+import { WebhookEventDto } from '../../dto/webhook';
+import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
+import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
+import { UsersRepository } from '../../../users/repositories/users.repository';
+import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
  * Processes EXPIRATION webhook events from RevenueCat
@@ -35,7 +35,7 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
     await super.validateEventProcessing(webhookEvent);
 
     // Validate that the user has an existing subscription to expire
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
+    const appUserId = webhookEvent.event.app_user_id;
     const existingSubscription = await this.userSubscriptionRepository.findByRevenueCatAppUserId(appUserId);
     
     if (!existingSubscription) {
@@ -56,13 +56,13 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
    * @returns Promise<WebhookProcessingResult>
    */
   protected async processEventLogic(webhookEvent: WebhookEventDto): Promise<WebhookProcessingResult> {
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
-    const expirationDate = new Date(webhookEvent.event_timestamp_ms);
+    const appUserId = webhookEvent.event.app_user_id;
+    const expirationDate = new Date(webhookEvent.event.event_timestamp_ms);
 
     this.logger.log('Processing EXPIRATION event', {
       appUserId,
       expirationDate: expirationDate.toISOString(),
-      eventId: webhookEvent.id,
+      eventId: webhookEvent.event.id,
     });
 
     try {
@@ -92,8 +92,8 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
         status: SubscriptionStatus.EXPIRED,
         revenueCatData: {
           ...existingSubscription.revenueCatData,
-          expirationEventId: webhookEvent.id,
-          expirationEventTimestamp: webhookEvent.event_timestamp_ms,
+          expirationEventId: webhookEvent.event.id,
+          expirationEventTimestamp: webhookEvent.event.event_timestamp_ms,
           actualExpirationDate: expirationDate.toISOString(),
           gracePeriodUsed: expirationStats.gracePeriodUsed,
         },
@@ -136,7 +136,7 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
         renewalCount: expirationStats.renewalCount,
         gracePeriodUsed: expirationStats.gracePeriodUsed,
         wasAutoRenewing: expirationStats.wasAutoRenewing,
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
       });
 
       // Check if this is a churned user (had active subscription that expired)
@@ -156,7 +156,7 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
       return {
         success: true,
         message: 'Subscription expiration processed successfully',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         details: {
           subscriptionId: existingSubscription._id,
           userId: existingSubscription.userId,
@@ -173,7 +173,7 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
       this.logger.error('Failed to process EXPIRATION event', {
         appUserId,
         expirationDate: expirationDate.toISOString(),
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         stack: error.stack,
       });
@@ -181,7 +181,7 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
       return {
         success: false,
         message: 'Failed to process subscription expiration',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         details: {
           appUserId,

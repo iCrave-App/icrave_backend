@@ -4,32 +4,36 @@ import { ConfigModule } from '@nestjs/config';
 
 // Schemas
 import { SubscriptionPlan, SubscriptionPlanSchema } from './schemas/subscription-plan.schema';
+import { SubscriptionPlanCategory, SubscriptionPlanCategorySchema } from './schemas/subscription-plan-category.schema';
 import { Feature, FeatureSchema } from './schemas/feature.schema';
 import { UserSubscription, UserSubscriptionSchema } from './schemas/user-subscription.schema';
-import { PlanFeature, PlanFeatureSchema } from './schemas/plan-feature.schema';
+import { CategoryFeature, CategoryFeatureSchema } from './schemas/category-feature.schema';
 
 // Controllers
 import { WebhookController, AdminController } from './controllers';
+import { SeederController } from './controllers/seeder.controller';
 
 // Services
 import { AdminService } from './services/admin.service';
 import { SubscriptionPlanAdminService } from './services/admin/subscription-plan-admin.service';
+import { SubscriptionPlanCategoryAdminService } from './services/admin/subscription-plan-category-admin.service';
 import { FeatureAdminService } from './services/admin/feature-admin.service';
-import { PlanFeatureAdminService } from './services/admin/plan-feature-admin.service';
+import { CategoryFeatureAdminService } from './services/admin/category-feature-admin.service';
 
 import { WebhookSecurityService } from './services/webhook-security.service';
 import { WebhookValidationService } from './services/webhook-validation.service';
-import { InitialPurchaseProcessor } from './services/initial-purchase-processor.service';
-import { RenewalProcessor } from './services/renewal-processor.service';
-import { CancellationProcessor } from './services/cancellation-processor.service';
-import { ExpirationProcessor } from './services/expiration-processor.service';
-import { ProductChangeProcessor } from './services/product-change-processor.service';
+import { InitialPurchaseProcessor } from './services/webhook-processors/initial-purchase-processor.service';
+import { RenewalProcessor } from './services/webhook-processors/renewal-processor.service';
+import { CancellationProcessor } from './services/webhook-processors/cancellation-processor.service';
+import { ExpirationProcessor } from './services/webhook-processors/expiration-processor.service';
+import { ProductChangeProcessor } from './services/webhook-processors/product-change-processor.service';
 
 // Repositories
 import { SubscriptionPlanRepository } from './repositories/subscription-plan.repository';
+import { SubscriptionPlanCategoryRepository } from './repositories/subscription-plan-category.repository';
 import { FeatureRepository } from './repositories/feature.repository';
 import { UserSubscriptionRepository } from './repositories/user-subscription.repository';
-import { PlanFeatureRepository } from './repositories/plan-feature.repository';
+import { CategoryFeatureRepository } from './repositories/category-feature.repository';
 
 // Common modules
 import { CommonModule } from '../common/common.module';
@@ -38,6 +42,9 @@ import { UsersModule } from '../users/users.module';
 // Configuration
 import { SubscriptionConfigService } from './config/subscription.config';
 
+// Seeders
+import { SubscriptionSeeder } from './seeders/subscription.seeder';
+
 @Module({
   imports: [
     ConfigModule,
@@ -45,24 +52,30 @@ import { SubscriptionConfigService } from './config/subscription.config';
     UsersModule,
     MongooseModule.forFeature([
       { name: SubscriptionPlan.name, schema: SubscriptionPlanSchema },
+      { name: SubscriptionPlanCategory.name, schema: SubscriptionPlanCategorySchema },
       { name: Feature.name, schema: FeatureSchema },
       { name: UserSubscription.name, schema: UserSubscriptionSchema },
-      { name: PlanFeature.name, schema: PlanFeatureSchema },
+      { name: CategoryFeature.name, schema: CategoryFeatureSchema },
     ]),
   ],
   controllers: [
     WebhookController,
     AdminController,
+    SeederController,
   ],
   providers: [
     // Configuration
     SubscriptionConfigService,
     
+    // Seeders
+    SubscriptionSeeder,
+    
     // Admin Services
     AdminService,
     SubscriptionPlanAdminService,
+    SubscriptionPlanCategoryAdminService,
     FeatureAdminService,
-    PlanFeatureAdminService,
+    CategoryFeatureAdminService,
     
     // Webhook Services
     WebhookSecurityService,
@@ -75,9 +88,10 @@ import { SubscriptionConfigService } from './config/subscription.config';
     
     // Repositories
     SubscriptionPlanRepository,
+    SubscriptionPlanCategoryRepository,
     FeatureRepository,
     UserSubscriptionRepository,
-    PlanFeatureRepository,
+    CategoryFeatureRepository,
   ],
   exports: [
     // Configuration
@@ -86,8 +100,9 @@ import { SubscriptionConfigService } from './config/subscription.config';
     // Admin Services
     AdminService,
     SubscriptionPlanAdminService,
+    SubscriptionPlanCategoryAdminService,
     FeatureAdminService,
-    PlanFeatureAdminService,
+    CategoryFeatureAdminService,
     
     // Webhook Services
     WebhookSecurityService,
@@ -95,9 +110,10 @@ import { SubscriptionConfigService } from './config/subscription.config';
     
     // Repositories
     SubscriptionPlanRepository,
+    SubscriptionPlanCategoryRepository,
     FeatureRepository,
     UserSubscriptionRepository,
-    PlanFeatureRepository,
+    CategoryFeatureRepository,
   ],
 })
 export class SubscriptionModule {}

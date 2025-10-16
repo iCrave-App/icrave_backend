@@ -20,19 +20,13 @@ import {
   WebhookResponseDto,
   WebhookErrorResponseDto,
 } from '../dto/webhook';
-import { InitialPurchaseProcessor } from '../services/initial-purchase-processor.service';
-import { RenewalProcessor } from '../services/renewal-processor.service';
-import { CancellationProcessor } from '../services/cancellation-processor.service';
-import { ExpirationProcessor } from '../services/expiration-processor.service';
-import { ProductChangeProcessor } from '../services/product-change-processor.service';
+import { InitialPurchaseProcessor } from '../services/webhook-processors/initial-purchase-processor.service';
+import { RenewalProcessor } from '../services/webhook-processors/renewal-processor.service';
+import { CancellationProcessor } from '../services/webhook-processors/cancellation-processor.service';
+import { ExpirationProcessor } from '../services/webhook-processors/expiration-processor.service';
+import { ProductChangeProcessor } from '../services/webhook-processors/product-change-processor.service';
 
-/**
- * Controller for handling RevenueCat webhook events
- * Implements security middleware and event processing
- * 
- * Note: Rate limiting should be implemented at the infrastructure level
- * or by installing @nestjs/throttler package and adding ThrottlerGuard
- */
+
 @Controller('webhooks/revenuecat')
 export class WebhookController {
   private readonly logger = new Logger(WebhookController.name);
@@ -82,16 +76,16 @@ export class WebhookController {
       const webhookEvent = await this.validateWebhookPayload(payload, requestId);
 
       // Step 3: Check if event type is supported
-      if (!this.webhookValidationService.isSupportedEventType(webhookEvent.event_type)) {
+      if (!this.webhookValidationService.isSupportedEventType(webhookEvent.event.type)) {
         this.logger.warn('Unsupported event type received', {
           requestId,
-          eventType: webhookEvent.event_type,
-          eventId: webhookEvent.id,
+          eventType: webhookEvent.event.type,
+          eventId: webhookEvent.event.id,
         });
 
         return this.webhookValidationService.createSuccessResponse(
-          webhookEvent.id,
-          `Event type ${webhookEvent.event_type} acknowledged but not processed`,
+          webhookEvent.event.id,
+          `Event type ${webhookEvent.event.type} acknowledged but not processed`,
         );
       }
 
@@ -102,8 +96,8 @@ export class WebhookController {
       const processingTime = Date.now() - startTime;
       this.logger.log('Webhook processed successfully', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
         success: result.success,
         processingTimeMs: processingTime,
       });
@@ -190,9 +184,9 @@ export class WebhookController {
       
       this.logger.debug('Webhook payload validated successfully', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
-        appUserId: webhookEvent.event.subscriber.original_app_user_id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
+        appUserId: webhookEvent.event.app_user_id,
       });
 
       return webhookEvent;
@@ -220,25 +214,25 @@ export class WebhookController {
   ): Promise<WebhookResponseDto | WebhookErrorResponseDto> {
     this.logger.log('Routing webhook event to processor', {
       requestId,
-      eventType: webhookEvent.event_type,
-      eventId: webhookEvent.id,
-      appUserId: webhookEvent.event.subscriber.original_app_user_id,
+      eventType: webhookEvent.event.type,
+      eventId: webhookEvent.event.id,
+      appUserId: webhookEvent.event.app_user_id,
     });
 
     try {
       // Get the appropriate processor for the event type
-      const processor = this.getEventProcessor(webhookEvent.event_type);
+      const processor = this.getEventProcessor(webhookEvent.event.type);
       
       if (!processor) {
         this.logger.warn('No processor available for event type', {
           requestId,
-          eventType: webhookEvent.event_type,
-          eventId: webhookEvent.id,
+          eventType: webhookEvent.event.type,
+          eventId: webhookEvent.event.id,
         });
         
         return this.webhookValidationService.createSuccessResponse(
-          webhookEvent.id,
-          `Event type ${webhookEvent.event_type} acknowledged but not processed`,
+          webhookEvent.event.id,
+          `Event type ${webhookEvent.event.type} acknowledged but not processed`,
         );
       }
 
@@ -294,8 +288,8 @@ export class WebhookController {
       try {
         this.logger.debug('Processing webhook event', {
           requestId,
-          eventType: webhookEvent.event_type,
-          eventId: webhookEvent.id,
+          eventType: webhookEvent.event.type,
+          eventId: webhookEvent.event.id,
           attempt,
           maxRetries: maxRetries + 1,
         });
@@ -305,8 +299,8 @@ export class WebhookController {
         if (attempt > 1) {
           this.logger.log('Webhook event processed successfully after retry', {
             requestId,
-            eventType: webhookEvent.event_type,
-            eventId: webhookEvent.id,
+            eventType: webhookEvent.event.type,
+            eventId: webhookEvent.event.id,
             attempt,
           });
         }
@@ -317,8 +311,8 @@ export class WebhookController {
         
         this.logger.warn('Webhook event processing attempt failed', {
           requestId,
-          eventType: webhookEvent.event_type,
-          eventId: webhookEvent.id,
+          eventType: webhookEvent.event.type,
+          eventId: webhookEvent.event.id,
           attempt,
           error: error.message,
           willRetry: attempt <= maxRetries,
@@ -328,7 +322,7 @@ export class WebhookController {
         if (this.isNonRetryableError(error)) {
           this.logger.debug('Error is non-retryable, stopping attempts', {
             requestId,
-            eventType: webhookEvent.event_type,
+            eventType: webhookEvent.event.type,
             error: error.message,
           });
           throw error;
@@ -345,8 +339,8 @@ export class WebhookController {
     // All retries exhausted
     this.logger.error('All webhook processing attempts failed', {
       requestId,
-      eventType: webhookEvent.event_type,
-      eventId: webhookEvent.id,
+      eventType: webhookEvent.event.type,
+      eventId: webhookEvent.event.id,
       totalAttempts: maxRetries + 1,
       finalError: lastError?.message,
     });
@@ -370,28 +364,28 @@ export class WebhookController {
     if (result.success) {
       this.logger.log('Webhook event processed successfully', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
         message: result.message,
       });
 
       return this.webhookValidationService.createSuccessResponse(
-        result.eventId || webhookEvent.id,
+        result.eventId || webhookEvent.event.id,
         result.message,
       );
     } else {
       this.logger.warn('Webhook event processing completed with errors', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
         error: result.error,
         details: result.details,
       });
 
       return this.webhookValidationService.createErrorResponse(
         result.error || 'Processing failed',
-        result.eventId || webhookEvent.id,
-        webhookEvent.event_type,
+        result.eventId || webhookEvent.event.id,
+        webhookEvent.event.type,
         result.details,
       );
     }
@@ -412,16 +406,16 @@ export class WebhookController {
   ): WebhookErrorResponseDto {
     this.logger.error('Error during webhook event processing', {
       requestId,
-      eventType: webhookEvent.event_type,
-      eventId: webhookEvent.id,
+      eventType: webhookEvent.event.type,
+      eventId: webhookEvent.event.id,
       error: error.message,
       stack: error.stack,
     });
 
     return this.webhookValidationService.createErrorResponse(
       'Internal processing error',
-      webhookEvent.id,
-      webhookEvent.event_type,
+      webhookEvent.event.id,
+      webhookEvent.event.type,
       { 
         error: error.message,
         requestId,
@@ -562,8 +556,8 @@ export class WebhookController {
       this.processEventAsync(webhookEvent, requestId).catch(error => {
         this.logger.error('Async webhook processing failed', {
           requestId,
-          eventType: webhookEvent.event_type,
-          eventId: webhookEvent.id,
+          eventType: webhookEvent.event.type,
+          eventId: webhookEvent.event.id,
           error: error.message,
         });
       });
@@ -594,23 +588,23 @@ export class WebhookController {
     try {
       this.logger.log('Starting async webhook processing', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
       });
 
       const result = await this.routeAndProcessEvent(webhookEvent, requestId);
 
       this.logger.log('Async webhook processing completed', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
         success: result.success,
       });
     } catch (error) {
       this.logger.error('Async webhook processing failed', {
         requestId,
-        eventType: webhookEvent.event_type,
-        eventId: webhookEvent.id,
+        eventType: webhookEvent.event.type,
+        eventId: webhookEvent.event.id,
         error: error.message,
         stack: error.stack,
       });

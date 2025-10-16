@@ -1,18 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SubscriptionPlanAdminService } from './admin/subscription-plan-admin.service';
+import { SubscriptionPlanCategoryAdminService } from './admin/subscription-plan-category-admin.service';
 import { FeatureAdminService } from './admin/feature-admin.service';
-import { PlanFeatureAdminService } from './admin/plan-feature-admin.service';
+import { CategoryFeatureAdminService } from './admin/category-feature-admin.service';
 import { 
   CreateSubscriptionPlanDto, 
   UpdateSubscriptionPlanDto,
   CreateFeatureDto,
   UpdateFeatureDto,
-  CreatePlanFeatureDto,
-  BulkPlanFeatureDto
+  CreateCategoryFeatureDto,
+  UpdateCategoryFeatureDto
 } from '../dto/admin';
+import { CreateSubscriptionPlanCategoryDto } from '../dto/admin/create-subscription-plan-category.dto';
+import { UpdateSubscriptionPlanCategoryDto } from '../dto/admin/update-subscription-plan-category.dto';
 import { SubscriptionPlanDocument } from '../schemas/subscription-plan.schema';
+import { SubscriptionPlanCategoryDocument } from '../schemas/subscription-plan-category.schema';
 import { FeatureDocument } from '../schemas/feature.schema';
-import { PlanFeatureDocument } from '../schemas/plan-feature.schema';
+import { CategoryFeatureDocument } from '../schemas/category-feature.schema';
 
 @Injectable()
 export class AdminService {
@@ -20,8 +24,9 @@ export class AdminService {
 
   constructor(
     private readonly subscriptionPlanAdminService: SubscriptionPlanAdminService,
+    private readonly subscriptionPlanCategoryAdminService: SubscriptionPlanCategoryAdminService,
     private readonly featureAdminService: FeatureAdminService,
-    private readonly planFeatureAdminService: PlanFeatureAdminService,
+    private readonly categoryFeatureAdminService: CategoryFeatureAdminService,
   ) {}
 
   // Subscription Plan Management
@@ -57,6 +62,46 @@ export class AdminService {
     return this.subscriptionPlanAdminService.updateDisplayOrder(id, displayOrder);
   }
 
+  // Subscription Plan Category Management
+  async createSubscriptionPlanCategory(dto: CreateSubscriptionPlanCategoryDto): Promise<SubscriptionPlanCategoryDocument> {
+    return this.subscriptionPlanCategoryAdminService.createCategory(dto);
+  }
+
+  async updateSubscriptionPlanCategory(id: string, dto: UpdateSubscriptionPlanCategoryDto): Promise<SubscriptionPlanCategoryDocument> {
+    return this.subscriptionPlanCategoryAdminService.updateCategory(id, dto);
+  }
+
+  async deleteSubscriptionPlanCategory(id: string): Promise<void> {
+    return this.subscriptionPlanCategoryAdminService.deleteCategory(id);
+  }
+
+  async getSubscriptionPlanCategory(id: string): Promise<SubscriptionPlanCategoryDocument> {
+    return this.subscriptionPlanCategoryAdminService.getCategoryById(id);
+  }
+
+  async getAllSubscriptionPlanCategories(isActive?: string): Promise<SubscriptionPlanCategoryDocument[]> {
+    return this.subscriptionPlanCategoryAdminService.getAllCategories(isActive);
+  }
+
+  async getActiveSubscriptionPlanCategories(): Promise<SubscriptionPlanCategoryDocument[]> {
+    return this.subscriptionPlanCategoryAdminService.getActiveCategories();
+  }
+
+  async getCategoriesWithPlanCounts(isActive?: string): Promise<any[]> {
+    return this.subscriptionPlanCategoryAdminService.getCategoriesWithPlanCounts(isActive);
+  }
+
+  async getPlansGroupedByCategory(): Promise<any[]> {
+    return this.subscriptionPlanCategoryAdminService.getPlansGroupedByCategory();
+  }
+
+  async getCategoryWithFeatures(categoryId: string): Promise<{
+    category: SubscriptionPlanCategoryDocument;
+    features: any[];
+  }> {
+    return this.subscriptionPlanCategoryAdminService.getCategoryWithFeatures(categoryId);
+  }
+
   // Feature Management
   async createFeature(dto: CreateFeatureDto): Promise<FeatureDocument> {
     return this.featureAdminService.createFeature(dto);
@@ -71,11 +116,14 @@ export class AdminService {
   }
 
   async getFeature(id: string): Promise<FeatureDocument> {
-    return this.featureAdminService.getFeature(id);
+    return this.featureAdminService.getFeatureById(id);
   }
 
   async getAllFeatures(includeInactive: boolean = false): Promise<FeatureDocument[]> {
-    return this.featureAdminService.getAllFeatures(includeInactive);
+    if (includeInactive) {
+      return this.featureAdminService.getAllFeatures();
+    }
+    return this.featureAdminService.getActiveFeatures();
   }
 
   async getFeatureByKey(key: string): Promise<FeatureDocument> {
@@ -83,81 +131,85 @@ export class AdminService {
   }
 
   async activateFeature(id: string): Promise<FeatureDocument> {
-    return this.featureAdminService.activateFeature(id);
+    return this.featureAdminService.updateFeature(id, { isActive: true });
   }
 
   async deactivateFeature(id: string): Promise<FeatureDocument> {
-    return this.featureAdminService.deactivateFeature(id);
+    return this.featureAdminService.updateFeature(id, { isActive: false });
   }
 
   async bulkCreateFeatures(features: CreateFeatureDto[]): Promise<FeatureDocument[]> {
-    return this.featureAdminService.bulkCreateFeatures(features);
+    const createdFeatures: FeatureDocument[] = [];
+    for (const featureDto of features) {
+      const feature = await this.featureAdminService.createFeature(featureDto);
+      createdFeatures.push(feature);
+    }
+    return createdFeatures;
   }
 
   async bulkUpdateFeatureStatus(featureIds: string[], isActive: boolean): Promise<void> {
-    return this.featureAdminService.bulkUpdateFeatureStatus(featureIds, isActive);
+    for (const featureId of featureIds) {
+      await this.featureAdminService.updateFeature(featureId, { isActive });
+    }
   }
 
   async searchFeatures(searchTerm: string): Promise<FeatureDocument[]> {
-    return this.featureAdminService.searchFeatures(searchTerm);
+    const allFeatures = await this.featureAdminService.getActiveFeatures();
+    return allFeatures.filter(feature => 
+      feature.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      feature.key.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      feature.description.toLowerCase().includes(searchTerm.toLowerCase())
+    );
   }
 
-  // Plan-Feature Association Management
-  async associateFeatureWithPlan(dto: CreatePlanFeatureDto): Promise<PlanFeatureDocument> {
-    return this.planFeatureAdminService.associateFeatureWithPlan(dto);
+  // Category-Feature Association Management
+  async associateFeatureWithCategory(dto: CreateCategoryFeatureDto): Promise<CategoryFeatureDocument> {
+    return this.categoryFeatureAdminService.createCategoryFeature(dto);
   }
 
-  async removeFeatureFromPlan(planId: string, featureId: string): Promise<void> {
-    return this.planFeatureAdminService.removeFeatureFromPlan(planId, featureId);
+  async removeFeatureFromCategory(categoryId: string, featureId: string): Promise<void> {
+    const categoryFeature = await this.categoryFeatureAdminService.getCategoryFeatureByCategoryAndFeature(categoryId, featureId);
+    return this.categoryFeatureAdminService.deleteCategoryFeature(categoryFeature._id.toString());
   }
 
-  async bulkAssociateFeatures(dto: BulkPlanFeatureDto): Promise<PlanFeatureDocument[]> {
-    return this.planFeatureAdminService.bulkAssociateFeatures(dto);
+  async getCategoryFeatures(categoryId: string, includeInactive: boolean = false): Promise<CategoryFeatureDocument[]> {
+    const features = await this.categoryFeatureAdminService.getFeaturesByCategory(categoryId);
+    if (includeInactive) {
+      return features;
+    }
+    return features.filter(feature => feature.isActive);
   }
 
-  async getPlanFeatures(planId: string, includeInactive: boolean = false): Promise<PlanFeatureDocument[]> {
-    return this.planFeatureAdminService.getPlanFeatures(planId, includeInactive);
+  async getFeatureCategories(featureId: string): Promise<CategoryFeatureDocument[]> {
+    return this.categoryFeatureAdminService.getCategoriesByFeature(featureId);
   }
 
-  async updatePlanFeatureConfiguration(
-    planId: string, 
+  async getCategoriesWithFeatures(): Promise<any[]> {
+    return this.categoryFeatureAdminService.getCategoriesWithFeatures();
+  }
+
+  async updateCategoryFeature(
+    categoryId: string, 
     featureId: string, 
-    configuration: Record<string, any>
-  ): Promise<PlanFeatureDocument> {
-    return this.planFeatureAdminService.updatePlanFeatureConfiguration(planId, featureId, configuration);
-  }
-
-  async togglePlanFeatureStatus(planId: string, featureId: string, isActive: boolean): Promise<PlanFeatureDocument> {
-    return this.planFeatureAdminService.togglePlanFeatureStatus(planId, featureId, isActive);
-  }
-
-  async bulkRemoveFeatures(planId: string, featureIds: string[]): Promise<void> {
-    return this.planFeatureAdminService.bulkRemoveFeatures(planId, featureIds);
-  }
-
-  async getFeatureEntitlements(planId: string): Promise<any[]> {
-    return this.planFeatureAdminService.getFeatureEntitlements(planId);
-  }
-
-  async validateAssociationConflicts(planId: string, featureIds: string[]): Promise<string[]> {
-    return this.planFeatureAdminService.validateAssociationConflicts(planId, featureIds);
+    dto: UpdateCategoryFeatureDto
+  ): Promise<CategoryFeatureDocument> {
+    const categoryFeature = await this.categoryFeatureAdminService.getCategoryFeatureByCategoryAndFeature(categoryId, featureId);
+    return this.categoryFeatureAdminService.updateCategoryFeature(categoryFeature._id.toString(), dto);
   }
 
   // Combined Operations
   async getSubscriptionPlanWithFeatures(planId: string): Promise<{
     plan: SubscriptionPlanDocument;
-    features: PlanFeatureDocument[];
-    entitlements: any[];
+    categoryFeatures: CategoryFeatureDocument[];
   }> {
     this.logger.log(`Retrieving subscription plan with features: ${planId}`);
 
-    const [plan, features, entitlements] = await Promise.all([
-      this.getSubscriptionPlan(planId),
-      this.getPlanFeatures(planId),
-      this.getFeatureEntitlements(planId)
-    ]);
+    const plan = await this.getSubscriptionPlan(planId);
+    
+    // Get features associated with the plan's category
+    const categoryFeatures = await this.getCategoryFeatures(plan.categoryId.toString());
 
-    return { plan, features, entitlements };
+    return { plan, categoryFeatures };
   }
 
   async cloneSubscriptionPlan(
@@ -166,34 +218,8 @@ export class AdminService {
   ): Promise<SubscriptionPlanDocument> {
     this.logger.log(`Cloning subscription plan: ${sourcePlanId}`);
 
-    // Get source plan and its features
-    const [sourcePlan, sourceFeatures] = await Promise.all([
-      this.getSubscriptionPlan(sourcePlanId),
-      this.getPlanFeatures(sourcePlanId)
-    ]);
-
-    // Create new plan
+    // Create new plan (features are inherited from category)
     const newPlan = await this.createSubscriptionPlan(newPlanData);
-
-    // Associate features from source plan
-    if (sourceFeatures.length > 0) {
-      const bulkDto: BulkPlanFeatureDto = {
-        subscriptionPlanId: newPlan._id.toString(),
-        features: sourceFeatures.map(pf => ({
-          featureId: pf.featureId.toString(),
-          isActive: pf.isActive,
-          configuration: pf.configuration,
-          limit: pf.limit,
-          accessType: pf.accessType,
-          priority: pf.priority,
-          validFrom: pf.validFrom?.toISOString(),
-          validUntil: pf.validUntil?.toISOString(),
-        })),
-        replaceExisting: false
-      };
-
-      await this.bulkAssociateFeatures(bulkDto);
-    }
 
     this.logger.log(`Successfully cloned subscription plan: ${newPlan._id}`);
     return newPlan;

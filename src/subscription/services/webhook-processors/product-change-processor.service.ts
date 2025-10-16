@@ -5,11 +5,11 @@ import {
   BaseWebhookProcessor,
   WebhookProcessingResult,
 } from './webhook-processor.service';
-import { WebhookEventDto } from '../dto/webhook';
-import { UserSubscriptionRepository } from '../repositories/user-subscription.repository';
-import { SubscriptionPlanRepository } from '../repositories/subscription-plan.repository';
-import { UsersRepository } from '../../users/repositories/users.repository';
-import { SubscriptionStatus } from '../schemas/user-subscription.schema';
+import { WebhookEventDto } from '../../dto/webhook';
+import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
+import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
+import { UsersRepository } from '../../../users/repositories/users.repository';
+import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
  * Processes PRODUCT_CHANGE webhook events from RevenueCat
@@ -45,18 +45,18 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
     await super.validateEventProcessing(webhookEvent);
 
     // Validate required product data for PRODUCT_CHANGE
-    if (!webhookEvent.event.product) {
-      throw new Error('Product data is required for PRODUCT_CHANGE events');
+    if (!webhookEvent.event.product_id) {
+      throw new Error('Product ID is required for PRODUCT_CHANGE events');
     }
 
-    if (!webhookEvent.event.product.identifier) {
+    if (!webhookEvent.event.new_product_id) {
       throw new Error(
-        'Product identifier is required for PRODUCT_CHANGE events',
+        'New product ID is required for PRODUCT_CHANGE events',
       );
     }
 
     // Validate that the user has an existing subscription to change
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
+    const appUserId = webhookEvent.event.app_user_id;
     const existingSubscription =
       await this.userSubscriptionRepository.findByRevenueCatAppUserId(
         appUserId,
@@ -86,15 +86,15 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
   protected async processEventLogic(
     webhookEvent: WebhookEventDto,
   ): Promise<WebhookProcessingResult> {
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
-    const newProductId = webhookEvent.event.product!.identifier;
-    const changeDate = new Date(webhookEvent.event_timestamp_ms);
+    const appUserId = webhookEvent.event.app_user_id;
+    const newProductId = webhookEvent.event.new_product_id!;
+    const changeDate = new Date(webhookEvent.event.event_timestamp_ms);
 
     this.logger.log('Processing PRODUCT_CHANGE event', {
       appUserId,
       newProductId,
       changeDate: changeDate.toISOString(),
-      eventId: webhookEvent.id,
+      eventId: webhookEvent.event.id,
     });
 
     try {
@@ -139,9 +139,9 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
 
       // Handle expiration date changes if provided
       let newExpirationDate = existingSubscription.expiresAt;
-      if (webhookEvent.event.transaction?.expires_date) {
+      if (webhookEvent.event.expiration_at_ms) {
         newExpirationDate = new Date(
-          webhookEvent.event.transaction.expires_date,
+          webhookEvent.event.expiration_at_ms,
         );
       }
 
@@ -151,8 +151,8 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
         expiresAt: newExpirationDate,
         revenueCatData: {
           ...existingSubscription.revenueCatData,
-          productChangeEventId: webhookEvent.id,
-          productChangeEventTimestamp: webhookEvent.event_timestamp_ms,
+          productChangeEventId: webhookEvent.event.id,
+          productChangeEventTimestamp: webhookEvent.event.event_timestamp_ms,
           previousPlanId: currentPlan._id,
           previousProductId: currentPlan.revenueCatProductId,
           changeType,
@@ -162,11 +162,11 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
       };
 
       // Update transaction data if provided
-      if (webhookEvent.event.transaction) {
+      if (webhookEvent.event.transaction_id) {
         updateData.revenueCatData.changeTransactionId =
-          webhookEvent.event.transaction.id;
+          webhookEvent.event.transaction_id;
         updateData.revenueCatData.changeTransactionDate =
-          webhookEvent.event.transaction.purchase_date;
+          webhookEvent.event.purchased_at_ms;
       }
 
       // Update the subscription using available repository methods
@@ -216,7 +216,7 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
         oldExpirationDate: existingSubscription.expiresAt?.toISOString(),
         newExpirationDate: newExpirationDate?.toISOString(),
         changeDetails,
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
       });
 
       // Handle change-specific actions
@@ -240,7 +240,7 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
       return {
         success: true,
         message: 'Product change processed successfully',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         details: {
           subscriptionId: existingSubscription._id,
           userId: existingSubscription.userId,
@@ -259,7 +259,7 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
         appUserId,
         newProductId,
         changeDate: changeDate.toISOString(),
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         stack: error.stack,
       });
@@ -267,7 +267,7 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
       return {
         success: false,
         message: 'Failed to process product change',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         details: {
           appUserId,

@@ -4,14 +4,16 @@ import {
   IsEnum,
   IsObject,
   IsOptional,
-  IsDateString,
-  ValidateNested,
   IsNumber,
+  IsBoolean,
+  IsArray,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
 /**
  * Enum for RevenueCat webhook event types
+ * Based on official RevenueCat documentation
  */
 export enum WebhookEventType {
   INITIAL_PURCHASE = 'INITIAL_PURCHASE',
@@ -24,173 +26,287 @@ export enum WebhookEventType {
   NON_RENEWING_PURCHASE = 'NON_RENEWING_PURCHASE',
   SUBSCRIPTION_PAUSED = 'SUBSCRIPTION_PAUSED',
   TRANSFER = 'TRANSFER',
+  REFUND = 'REFUND',
+  REFUND_REVERSED = 'REFUND_REVERSED',
+  SUBSCRIPTION_EXTENDED = 'SUBSCRIPTION_EXTENDED',
+  INVOICE_ISSUANCE = 'INVOICE_ISSUANCE',
+  TEMPORARY_ENTITLEMENT_GRANT = 'TEMPORARY_ENTITLEMENT_GRANT',
+  VIRTUAL_CURRENCY_TRANSACTION = 'VIRTUAL_CURRENCY_TRANSACTION',
 }
 
 /**
- * DTO for RevenueCat subscriber information
+ * Enum for RevenueCat stores
  */
-export class SubscriberDto {
-  @IsString()
-  @IsNotEmpty()
-  original_app_user_id: string;
-
-  @IsString()
-  @IsNotEmpty()
-  original_application_version: string;
-
-  @IsObject()
-  @IsOptional()
-  subscriber_attributes?: Record<string, any>;
-
-  @IsDateString()
-  first_seen: string;
-
-  @IsString()
-  @IsNotEmpty()
-  rc_attribution?: string;
+export enum RevenueCatStore {
+  APP_STORE = 'APP_STORE',
+  PLAY_STORE = 'PLAY_STORE',
+  AMAZON = 'AMAZON',
+  STRIPE = 'STRIPE',
+  RC_BILLING = 'RC_BILLING',
 }
 
 /**
- * DTO for RevenueCat product information
+ * Enum for RevenueCat environments
  */
-export class ProductDto {
-  @IsString()
-  @IsNotEmpty()
-  identifier: string;
-
-  @IsString()
-  @IsNotEmpty()
-  display_name: string;
+export enum RevenueCatEnvironment {
+  SANDBOX = 'SANDBOX',
+  PRODUCTION = 'PRODUCTION',
 }
 
 /**
- * DTO for RevenueCat entitlement information
+ * Enum for period types
  */
-export class EntitlementDto {
-  @IsDateString()
-  expires_date: string;
-
-  @IsDateString()
-  purchase_date: string;
-
-  @IsString()
-  @IsNotEmpty()
-  product_identifier: string;
+export enum PeriodType {
+  NORMAL = 'NORMAL',
+  TRIAL = 'TRIAL',
+  INTRO = 'INTRO',
 }
 
 /**
- * DTO for RevenueCat transaction information
+ * Enum for cancel reasons
  */
-export class TransactionDto {
+export enum CancelReason {
+  UNSUBSCRIBE = 'UNSUBSCRIBE',
+  BILLING_ERROR = 'BILLING_ERROR',
+  DEVELOPER_INITIATED = 'DEVELOPER_INITIATED',
+  PRICE_INCREASE = 'PRICE_INCREASE',
+  CUSTOMER_SUPPORT = 'CUSTOMER_SUPPORT',
+  UNKNOWN = 'UNKNOWN',
+}
+
+/**
+ * Enum for expiration reasons
+ */
+export enum ExpirationReason {
+  UNSUBSCRIBE = 'UNSUBSCRIBE',
+  BILLING_ERROR = 'BILLING_ERROR',
+  DEVELOPER_INITIATED = 'DEVELOPER_INITIATED',
+  PRICE_INCREASE = 'PRICE_INCREASE',
+  CUSTOMER_SUPPORT = 'CUSTOMER_SUPPORT',
+  UNKNOWN = 'UNKNOWN',
+}
+
+/**
+ * DTO for subscriber attributes
+ */
+export class SubscriberAttributeDto {
+  @IsString()
+  value: string;
+
+  @IsNumber()
+  updated_at_ms: number;
+}
+
+/**
+ * DTO for RevenueCat webhook event data
+ * Based on official RevenueCat webhook structure
+ */
+export class WebhookEventDataDto {
+  // Event identification
   @IsString()
   @IsNotEmpty()
   id: string;
 
-  @IsDateString()
-  purchase_date: string;
+  @IsNumber()
+  event_timestamp_ms: number;
 
   @IsString()
   @IsNotEmpty()
-  product_id: string;
+  app_id: string;
 
+  @IsEnum(WebhookEventType)
+  type: WebhookEventType;
+
+  // Product information
   @IsString()
-  @IsNotEmpty()
-  store: string;
+  @IsOptional()
+  product_id?: string;
+
+  @IsEnum(PeriodType)
+  @IsOptional()
+  period_type?: PeriodType;
+
+  // Timing information
+  @IsNumber()
+  @IsOptional()
+  purchased_at_ms?: number;
 
   @IsNumber()
   @IsOptional()
-  price?: number;
+  expiration_at_ms?: number;
 
+  @IsNumber()
+  @IsOptional()
+  auto_resume_at_ms?: number;
+
+  // Environment and store
+  @IsEnum(RevenueCatEnvironment)
+  environment: RevenueCatEnvironment;
+
+  @IsEnum(RevenueCatStore)
+  store: RevenueCatStore;
+
+  // Transaction information
   @IsString()
   @IsOptional()
-  currency?: string;
+  transaction_id?: string;
 
   @IsString()
   @IsOptional()
   original_transaction_id?: string;
 
-  @IsDateString()
+  // User information
+  @IsString()
+  @IsNotEmpty()
+  app_user_id: string;
+
+  @IsArray()
+  @IsString({ each: true })
   @IsOptional()
-  expires_date?: string;
+  aliases?: string[];
 
   @IsString()
   @IsOptional()
-  environment?: string;
-}
+  original_app_user_id?: string;
 
-/**
- * DTO for RevenueCat webhook event data
- */
-export class WebhookEventDataDto {
-  @ValidateNested()
-  @Type(() => SubscriberDto)
-  subscriber: SubscriberDto;
-
-  @ValidateNested()
-  @Type(() => ProductDto)
+  // Entitlements
+  @IsString()
   @IsOptional()
-  product?: ProductDto;
+  entitlement_id?: string;
 
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  entitlement_ids?: string[];
+
+  // Offering information
+  @IsString()
+  @IsOptional()
+  presented_offering_id?: string;
+
+  // Pricing information
+  @IsString()
+  @IsOptional()
+  currency?: string;
+
+  @IsNumber()
+  @IsOptional()
+  price?: number;
+
+  @IsNumber()
+  @IsOptional()
+  price_in_purchased_currency?: number;
+
+  // Revenue sharing
+  @IsNumber()
+  @IsOptional()
+  takehome_percentage?: number;
+
+  @IsNumber()
+  @IsOptional()
+  tax_percentage?: number;
+
+  @IsNumber()
+  @IsOptional()
+  commission_percentage?: number;
+
+  // Additional information
+  @IsString()
+  @IsOptional()
+  country_code?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  is_family_share?: boolean;
+
+  @IsString()
+  @IsOptional()
+  offer_code?: string;
+
+  // Cancellation/Expiration specific
+  @IsEnum(CancelReason)
+  @IsOptional()
+  cancel_reason?: CancelReason;
+
+  @IsEnum(ExpirationReason)
+  @IsOptional()
+  expiration_reason?: ExpirationReason;
+
+  // Product change specific
+  @IsString()
+  @IsOptional()
+  new_product_id?: string;
+
+  // Trial specific
+  @IsBoolean()
+  @IsOptional()
+  is_trial_conversion?: boolean;
+
+  // Transfer specific
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  transferred_from?: string[];
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  transferred_to?: string[];
+
+  // Renewal specific
+  @IsNumber()
+  @IsOptional()
+  renewal_number?: number;
+
+  // Subscriber attributes
   @IsObject()
   @IsOptional()
-  entitlements?: Record<string, EntitlementDto>;
+  subscriber_attributes?: Record<string, SubscriberAttributeDto>;
 
-  @ValidateNested()
-  @Type(() => TransactionDto)
-  @IsOptional()
-  transaction?: TransactionDto;
-
-  @IsDateString()
-  @IsOptional()
-  expiration_at_ms?: string;
-
-  @IsDateString()
-  @IsOptional()
-  purchased_at_ms?: string;
-
-  @IsString()
-  @IsOptional()
-  store?: string;
-
-  @IsString()
-  @IsOptional()
-  environment?: string;
-
-  @IsString()
-  @IsOptional()
-  presented_offering_identifier?: string;
-
+  // Metadata
   @IsObject()
   @IsOptional()
-  price?: {
-    amount_micros: number;
-    currency_code: string;
-  };
+  metadata?: any;
+
+  // Virtual currency specific
+  @IsArray()
+  @IsOptional()
+  adjustments?: Array<{
+    amount: number;
+    currency: {
+      code: string;
+      description: string;
+      name: string;
+    };
+  }>;
+
+  @IsString()
+  @IsOptional()
+  product_display_name?: string;
+
+  @IsString()
+  @IsOptional()
+  purchase_environment?: string;
+
+  @IsString()
+  @IsOptional()
+  source?: string;
+
+  @IsString()
+  @IsOptional()
+  virtual_currency_transaction_id?: string;
 }
 
 /**
  * Main DTO for RevenueCat webhook events
+ * Based on official RevenueCat webhook structure
  */
 export class WebhookEventDto {
   @IsString()
   @IsNotEmpty()
   api_version: string;
 
-  @IsEnum(WebhookEventType)
-  event_type: WebhookEventType;
-
-  @IsString()
-  @IsNotEmpty()
-  app_id: string;
-
   @ValidateNested()
   @Type(() => WebhookEventDataDto)
   event: WebhookEventDataDto;
-
-  @IsDateString()
-  event_timestamp_ms: string;
-
-  @IsString()
-  @IsOptional()
-  id?: string;
 }

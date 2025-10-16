@@ -1,20 +1,20 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
-export type PlanFeatureDocument = PlanFeature & Document;
+export type CategoryFeatureDocument = CategoryFeature & Document;
 
 @Schema({ 
   timestamps: true,
-  collection: 'plan_features'
+  collection: 'category_features'
 })
-export class PlanFeature {
+export class CategoryFeature {
   @Prop({ 
     type: Types.ObjectId, 
-    ref: 'SubscriptionPlan', 
+    ref: 'SubscriptionPlanCategory', 
     required: true,
     index: true
   })
-  subscriptionPlanId: Types.ObjectId;
+  categoryId: Types.ObjectId;
 
   @Prop({ 
     type: Types.ObjectId, 
@@ -71,16 +71,16 @@ export class PlanFeature {
   updatedAt?: Date;
 }
 
-export const PlanFeatureSchema = SchemaFactory.createForClass(PlanFeature);
+export const CategoryFeatureSchema = SchemaFactory.createForClass(CategoryFeature);
 
-// Unique compound index for plan-feature pairs
-PlanFeatureSchema.index(
-  { subscriptionPlanId: 1, featureId: 1 }, 
+// Unique compound index for category-feature pairs
+CategoryFeatureSchema.index(
+  { categoryId: 1, featureId: 1 }, 
   { unique: true }
 );
 
 // Additional indexes for performance optimization
-PlanFeatureSchema.index({ subscriptionPlanId: 1, isActive: 1 });
-PlanFeatureSchema.index({ featureId: 1, isActive: 1 });
-PlanFeatureSchema.index({ subscriptionPlanId: 1, priority: 1 });
-PlanFeatureSchema.index({ validFrom: 1, validUntil: 1 });
+CategoryFeatureSchema.index({ categoryId: 1, isActive: 1 });
+CategoryFeatureSchema.index({ featureId: 1, isActive: 1 });
+CategoryFeatureSchema.index({ categoryId: 1, priority: 1 });
+CategoryFeatureSchema.index({ validFrom: 1, validUntil: 1 });

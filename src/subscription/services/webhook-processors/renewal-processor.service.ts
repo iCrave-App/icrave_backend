@@ -2,11 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { BaseWebhookProcessor, WebhookProcessingResult } from './webhook-processor.service';
-import { WebhookEventDto } from '../dto/webhook';
-import { UserSubscriptionRepository } from '../repositories/user-subscription.repository';
-import { SubscriptionPlanRepository } from '../repositories/subscription-plan.repository';
-import { UsersRepository } from '../../users/repositories/users.repository';
-import { SubscriptionStatus } from '../schemas/user-subscription.schema';
+import { WebhookEventDto } from '../../dto/webhook';
+import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
+import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
+import { UsersRepository } from '../../../users/repositories/users.repository';
+import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
  * Processes RENEWAL webhook events from RevenueCat
@@ -34,21 +34,21 @@ export class RenewalProcessor extends BaseWebhookProcessor {
   protected async validateEventProcessing(webhookEvent: WebhookEventDto): Promise<void> {
     await super.validateEventProcessing(webhookEvent);
 
-    // Validate required transaction data for RENEWAL
-    if (!webhookEvent.event.transaction) {
-      throw new Error('Transaction data is required for RENEWAL events');
+    // Validate required fields for RENEWAL
+    if (!webhookEvent.event.transaction_id) {
+      throw new Error('Transaction ID is required for RENEWAL events');
     }
 
-    if (!webhookEvent.event.transaction.expires_date) {
+    if (!webhookEvent.event.expiration_at_ms) {
       throw new Error('Expiration date is required for RENEWAL events');
     }
 
-    if (!webhookEvent.event.transaction.product_id) {
-      throw new Error('Product ID is required in transaction data');
+    if (!webhookEvent.event.product_id) {
+      throw new Error('Product ID is required for RENEWAL events');
     }
 
     // Validate that the user has an existing subscription to renew
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
+    const appUserId = webhookEvent.event.app_user_id;
     const existingSubscription = await this.userSubscriptionRepository.findByRevenueCatAppUserId(appUserId);
     
     if (!existingSubscription) {
@@ -69,15 +69,15 @@ export class RenewalProcessor extends BaseWebhookProcessor {
    * @returns Promise<WebhookProcessingResult>
    */
   protected async processEventLogic(webhookEvent: WebhookEventDto): Promise<WebhookProcessingResult> {
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
-    const transaction = webhookEvent.event.transaction!;
-    const productId = transaction.product_id;
-    const newExpirationDate = new Date(transaction.expires_date!);
+    const appUserId = webhookEvent.event.app_user_id;
+    const transactionId = webhookEvent.event.transaction_id!;
+    const productId = webhookEvent.event.product_id!;
+    const newExpirationDate = new Date(webhookEvent.event.expiration_at_ms!);
 
     this.logger.log('Processing RENEWAL event', {
       appUserId,
       productId,
-      transactionId: transaction.id,
+      transactionId,
       newExpirationDate: newExpirationDate.toISOString(),
     });
 
@@ -124,12 +124,12 @@ export class RenewalProcessor extends BaseWebhookProcessor {
         status: SubscriptionStatus.ACTIVE,
         revenueCatData: {
           ...existingSubscription.revenueCatData,
-          lastRenewalTransactionId: transaction.id,
-          lastRenewalDate: transaction.purchase_date,
-          lastRenewalExpiresDate: transaction.expires_date,
+          lastRenewalTransactionId: transactionId,
+          lastRenewalDate: webhookEvent.event.purchased_at_ms,
+          lastRenewalExpiresDate: webhookEvent.event.expiration_at_ms,
           renewalCount: (existingSubscription.revenueCatData?.renewalCount || 0) + 1,
-          eventTimestamp: webhookEvent.event_timestamp_ms,
-          eventId: webhookEvent.id,
+          eventTimestamp: webhookEvent.event.event_timestamp_ms,
+          eventId: webhookEvent.event.id,
         },
       };
 
@@ -180,10 +180,10 @@ export class RenewalProcessor extends BaseWebhookProcessor {
         oldPlanId: planChanged ? currentPlan._id : undefined,
         oldPlanName: planChanged ? currentPlan.name : undefined,
         productId,
-        transactionId: transaction.id,
+        transactionId,
         renewalCount: updateData.revenueCatData.renewalCount,
-        store: transaction.store,
-        environment: transaction.environment,
+        store: webhookEvent.event.store,
+        environment: webhookEvent.event.environment,
       });
 
       this.logger.log('Successfully processed subscription renewal', {
@@ -199,7 +199,7 @@ export class RenewalProcessor extends BaseWebhookProcessor {
       return {
         success: true,
         message: 'Subscription renewal processed successfully',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         details: {
           subscriptionId: existingSubscription._id,
           userId: existingSubscription.userId,
@@ -209,14 +209,14 @@ export class RenewalProcessor extends BaseWebhookProcessor {
           planName: targetPlan.name,
           planChanged,
           renewalCount: updateData.revenueCatData.renewalCount,
-          transactionId: transaction.id,
+          transactionId,
         },
       };
     } catch (error) {
       this.logger.error('Failed to process RENEWAL event', {
         appUserId,
         productId,
-        transactionId: transaction.id,
+        transactionId,
         error: error.message,
         stack: error.stack,
       });
@@ -224,12 +224,12 @@ export class RenewalProcessor extends BaseWebhookProcessor {
       return {
         success: false,
         message: 'Failed to process subscription renewal',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         details: {
           appUserId,
           productId,
-          transactionId: transaction.id,
+          transactionId,
           newExpirationDate: newExpirationDate.toISOString(),
         },
       };

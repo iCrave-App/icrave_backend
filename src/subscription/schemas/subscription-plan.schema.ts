@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { Document, Types } from 'mongoose';
 
 export type SubscriptionPlanDocument = SubscriptionPlan & Document;
 
@@ -15,6 +15,14 @@ export class SubscriptionPlan {
     maxlength: 100
   })
   name: string;
+
+  @Prop({ 
+    type: Types.ObjectId, 
+    ref: 'SubscriptionPlanCategory', 
+    required: true,
+    index: true
+  })
+  categoryId: Types.ObjectId;
 
   @Prop({ 
     required: true,
@@ -72,5 +80,7 @@ export const SubscriptionPlanSchema = SchemaFactory.createForClass(SubscriptionP
 
 // Compound indexes for performance optimization
 SubscriptionPlanSchema.index({ isActive: 1, displayOrder: 1 });
+SubscriptionPlanSchema.index({ categoryId: 1, displayOrder: 1 });
+SubscriptionPlanSchema.index({ categoryId: 1, isActive: 1 });
 SubscriptionPlanSchema.index({ revenueCatProductId: 1 }, { unique: true });
 SubscriptionPlanSchema.index({ name: 1 }, { unique: true });

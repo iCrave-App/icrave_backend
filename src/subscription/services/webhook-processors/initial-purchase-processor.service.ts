@@ -2,11 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { BaseWebhookProcessor, WebhookProcessingResult } from './webhook-processor.service';
-import { WebhookEventDto } from '../dto/webhook';
-import { UserSubscriptionRepository } from '../repositories/user-subscription.repository';
-import { SubscriptionPlanRepository } from '../repositories/subscription-plan.repository';
-import { UsersRepository } from '../../users/repositories/users.repository';
-import { SubscriptionStatus } from '../schemas/user-subscription.schema';
+import { WebhookEventDto } from '../../dto/webhook';
+import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
+import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
+import { UsersRepository } from '../../../users/repositories/users.repository';
+import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
  * Processes INITIAL_PURCHASE webhook events from RevenueCat
@@ -34,21 +34,21 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
   protected async validateEventProcessing(webhookEvent: WebhookEventDto): Promise<void> {
     await super.validateEventProcessing(webhookEvent);
 
-    // Validate required transaction data for INITIAL_PURCHASE
-    if (!webhookEvent.event.transaction) {
-      throw new Error('Transaction data is required for INITIAL_PURCHASE events');
+    // Validate required fields for INITIAL_PURCHASE
+    if (!webhookEvent.event.product_id) {
+      throw new Error('Product ID is required for INITIAL_PURCHASE events');
     }
 
-    if (!webhookEvent.event.transaction.product_id) {
-      throw new Error('Product ID is required in transaction data');
+    if (!webhookEvent.event.purchased_at_ms) {
+      throw new Error('Purchase date is required for INITIAL_PURCHASE events');
     }
 
-    if (!webhookEvent.event.transaction.purchase_date) {
-      throw new Error('Purchase date is required in transaction data');
+    if (!webhookEvent.event.transaction_id) {
+      throw new Error('Transaction ID is required for INITIAL_PURCHASE events');
     }
 
     // Validate that this is truly an initial purchase (no existing subscription)
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
+    const appUserId = webhookEvent.event.app_user_id;
     const existingSubscription = await this.userSubscriptionRepository.findByRevenueCatAppUserId(appUserId);
     
     if (existingSubscription) {
@@ -71,15 +71,16 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
    * @returns Promise<WebhookProcessingResult>
    */
   protected async processEventLogic(webhookEvent: WebhookEventDto): Promise<WebhookProcessingResult> {
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
-    const transaction = webhookEvent.event.transaction!;
-    const productId = transaction.product_id;
+    const appUserId = webhookEvent.event.app_user_id;
+    const productId = webhookEvent.event.product_id!;
+    const transactionId = webhookEvent.event.transaction_id!;
+    const purchaseDate = new Date(webhookEvent.event.purchased_at_ms!);
 
     this.logger.log('Processing INITIAL_PURCHASE event', {
       appUserId,
       productId,
-      transactionId: transaction.id,
-      purchaseDate: transaction.purchase_date,
+      transactionId,
+      purchaseDate,
     });
 
     try {
@@ -119,13 +120,12 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
           oldPlanId: existingActiveSubscription.subscriptionPlanId,
           newPlanId: subscriptionPlan._id,
           productId,
-          transactionId: transaction.id,
+          transactionId,
         });
       }
 
       // Calculate expiration date
-      const purchaseDate = new Date(transaction.purchase_date);
-      const expirationDate = transaction.expires_date ? new Date(transaction.expires_date) : null;
+      const expirationDate = webhookEvent.event.expiration_at_ms ? new Date(webhookEvent.event.expiration_at_ms) : null;
 
       // Create new subscription record
       const subscriptionData = {
@@ -136,16 +136,16 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
         startedAt: purchaseDate,
         expiresAt: expirationDate,
         revenueCatData: {
-          transactionId: transaction.id,
-          originalTransactionId: transaction.original_transaction_id,
-          productId: transaction.product_id,
-          store: transaction.store,
-          environment: transaction.environment,
+          transactionId,
+          originalTransactionId: webhookEvent.event.original_transaction_id,
+          productId,
+          store: webhookEvent.event.store,
+          environment: webhookEvent.event.environment,
           price: webhookEvent.event.price,
-          purchaseDate: transaction.purchase_date,
-          expiresDate: transaction.expires_date,
-          eventTimestamp: webhookEvent.event_timestamp_ms,
-          eventId: webhookEvent.id,
+          purchaseDate: purchaseDate.toISOString(),
+          expiresDate: expirationDate?.toISOString(),
+          eventTimestamp: webhookEvent.event.event_timestamp_ms,
+          eventId: webhookEvent.event.id,
         },
       };
 
@@ -158,11 +158,11 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
         planId: subscriptionPlan._id,
         planName: subscriptionPlan.name,
         productId,
-        transactionId: transaction.id,
+        transactionId,
         purchaseDate: purchaseDate.toISOString(),
         expirationDate: expirationDate?.toISOString(),
-        store: transaction.store,
-        environment: transaction.environment,
+        store: webhookEvent.event.store,
+        environment: webhookEvent.event.environment,
       });
 
       this.logger.log('Successfully created new subscription', {
@@ -170,20 +170,20 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
         subscriptionId: newSubscription._id,
         planName: subscriptionPlan.name,
         productId,
-        transactionId: transaction.id,
+        transactionId,
         expirationDate: expirationDate?.toISOString(),
       });
 
       return {
         success: true,
         message: 'Initial purchase processed successfully',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         details: {
           userId: user._id,
           subscriptionId: newSubscription._id,
           planId: subscriptionPlan._id,
           planName: subscriptionPlan.name,
-          transactionId: transaction.id,
+          transactionId,
           expirationDate: expirationDate?.toISOString(),
         },
       };
@@ -191,7 +191,7 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
       this.logger.error('Failed to process INITIAL_PURCHASE event', {
         appUserId,
         productId,
-        transactionId: transaction.id,
+        transactionId,
         error: error.message,
         stack: error.stack,
       });
@@ -199,12 +199,12 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
       return {
         success: false,
         message: 'Failed to process initial purchase',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         details: {
           appUserId,
           productId,
-          transactionId: transaction.id,
+          transactionId,
         },
       };
     }
@@ -253,11 +253,12 @@ export class InitialPurchaseProcessor extends BaseWebhookProcessor {
    */
   private extractAdditionalMetadata(webhookEvent: WebhookEventDto): Record<string, any> {
     return {
-      presentedOfferingIdentifier: webhookEvent.event.presented_offering_identifier,
-      subscriberAttributes: webhookEvent.event.subscriber.subscriber_attributes,
-      originalApplicationVersion: webhookEvent.event.subscriber.original_application_version,
-      firstSeen: webhookEvent.event.subscriber.first_seen,
-      rcAttribution: webhookEvent.event.subscriber.rc_attribution,
+      presentedOfferingId: webhookEvent.event.presented_offering_id,
+      subscriberAttributes: webhookEvent.event.subscriber_attributes,
+      countryCode: webhookEvent.event.country_code,
+      currency: webhookEvent.event.currency,
+      isFamilyShare: webhookEvent.event.is_family_share,
+      offerCode: webhookEvent.event.offer_code,
     };
   }
 }

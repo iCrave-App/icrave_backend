@@ -2,11 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { BaseWebhookProcessor, WebhookProcessingResult } from './webhook-processor.service';
-import { WebhookEventDto } from '../dto/webhook';
-import { UserSubscriptionRepository } from '../repositories/user-subscription.repository';
-import { SubscriptionPlanRepository } from '../repositories/subscription-plan.repository';
-import { UsersRepository } from '../../users/repositories/users.repository';
-import { SubscriptionStatus } from '../schemas/user-subscription.schema';
+import { WebhookEventDto } from '../../dto/webhook';
+import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
+import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
+import { UsersRepository } from '../../../users/repositories/users.repository';
+import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
  * Processes CANCELLATION webhook events from RevenueCat
@@ -35,7 +35,7 @@ export class CancellationProcessor extends BaseWebhookProcessor {
     await super.validateEventProcessing(webhookEvent);
 
     // Validate that the user has an existing subscription to cancel
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
+    const appUserId = webhookEvent.event.app_user_id;
     const existingSubscription = await this.userSubscriptionRepository.findByRevenueCatAppUserId(appUserId);
     
     if (!existingSubscription) {
@@ -56,13 +56,13 @@ export class CancellationProcessor extends BaseWebhookProcessor {
    * @returns Promise<WebhookProcessingResult>
    */
   protected async processEventLogic(webhookEvent: WebhookEventDto): Promise<WebhookProcessingResult> {
-    const appUserId = webhookEvent.event.subscriber.original_app_user_id;
-    const cancellationDate = new Date(webhookEvent.event_timestamp_ms);
+    const appUserId = webhookEvent.event.app_user_id;
+    const cancellationDate = new Date(webhookEvent.event.event_timestamp_ms);
 
     this.logger.log('Processing CANCELLATION event', {
       appUserId,
       cancellationDate: cancellationDate.toISOString(),
-      eventId: webhookEvent.id,
+      eventId: webhookEvent.event.id,
     });
 
     try {
@@ -90,8 +90,8 @@ export class CancellationProcessor extends BaseWebhookProcessor {
         canceledAt: cancellationDate,
         revenueCatData: {
           ...existingSubscription.revenueCatData,
-          cancellationEventId: webhookEvent.id,
-          cancellationEventTimestamp: webhookEvent.event_timestamp_ms,
+          cancellationEventId: webhookEvent.event.id,
+          cancellationEventTimestamp: webhookEvent.event.event_timestamp_ms,
           cancellationStrategy,
         },
       };
@@ -144,7 +144,7 @@ export class CancellationProcessor extends BaseWebhookProcessor {
         subscriptionDurationDays: cancellationStats.subscriptionDurationDays,
         remainingDays: cancellationStats.remainingDays,
         wasInTrial: cancellationStats.wasInTrial,
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
       });
 
       // Handle feature access revocation if immediate cancellation
@@ -164,7 +164,7 @@ export class CancellationProcessor extends BaseWebhookProcessor {
       return {
         success: true,
         message: 'Subscription cancellation processed successfully',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         details: {
           subscriptionId: existingSubscription._id,
           userId: existingSubscription.userId,
@@ -181,7 +181,7 @@ export class CancellationProcessor extends BaseWebhookProcessor {
       this.logger.error('Failed to process CANCELLATION event', {
         appUserId,
         cancellationDate: cancellationDate.toISOString(),
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         stack: error.stack,
       });
@@ -189,7 +189,7 @@ export class CancellationProcessor extends BaseWebhookProcessor {
       return {
         success: false,
         message: 'Failed to process subscription cancellation',
-        eventId: webhookEvent.id,
+        eventId: webhookEvent.event.id,
         error: error.message,
         details: {
           appUserId,
@@ -347,7 +347,7 @@ export class CancellationProcessor extends BaseWebhookProcessor {
     // Check for rapid cancellation (canceled very soon after purchase)
     if (subscription.startedAt) {
       const startDate = new Date(subscription.startedAt);
-      const cancellationDate = new Date(webhookEvent.event_timestamp_ms);
+      const cancellationDate = new Date(webhookEvent.event.event_timestamp_ms);
       const hoursSinceStart = (cancellationDate.getTime() - startDate.getTime()) / (60 * 60 * 1000);
       
       if (hoursSinceStart < 24) {

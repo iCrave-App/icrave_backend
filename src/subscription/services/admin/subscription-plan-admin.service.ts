@@ -1,4 +1,5 @@
 import { Injectable, Logger, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Types } from 'mongoose';
 import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
 import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
 import { CreateSubscriptionPlanDto, UpdateSubscriptionPlanDto } from '../../dto/admin';
@@ -17,13 +18,13 @@ export class SubscriptionPlanAdminService {
     this.logger.log(`Creating subscription plan: ${dto.name}`);
 
     // Check for duplicate name
-    const existingByName = await this.subscriptionPlanRepository.findOne({ name: dto.name });
+    const existingByName = await this.subscriptionPlanRepository.findRawDoc({ name: dto.name });
     if (existingByName) {
       throw new ConflictException(`Subscription plan with name '${dto.name}' already exists`);
     }
 
     // Check for duplicate RevenueCat product ID
-    const existingByProductId = await this.subscriptionPlanRepository.findOne({ 
+    const existingByProductId = await this.subscriptionPlanRepository.findRawDoc({ 
       revenueCatProductId: dto.revenueCatProductId 
     });
     if (existingByProductId) {
@@ -31,7 +32,11 @@ export class SubscriptionPlanAdminService {
     }
 
     try {
-      const subscriptionPlan = await this.subscriptionPlanRepository.create(dto);
+      const planData = {
+        ...dto,
+        categoryId: new Types.ObjectId(dto.categoryId),
+      };
+      const subscriptionPlan = await this.subscriptionPlanRepository.create(planData);
       this.logger.log(`Successfully created subscription plan: ${subscriptionPlan._id}`);
       return subscriptionPlan;
     } catch (error) {
@@ -57,7 +62,7 @@ export class SubscriptionPlanAdminService {
 
     // Check for duplicate name (excluding current plan)
     if (dto.name && dto.name !== existingPlan.name) {
-      const existingByName = await this.subscriptionPlanRepository.findOne({ 
+      const existingByName = await this.subscriptionPlanRepository.findRawDoc({ 
         name: dto.name,
         _id: { $ne: id }
       });
@@ -68,7 +73,7 @@ export class SubscriptionPlanAdminService {
 
     // Check for duplicate RevenueCat product ID (excluding current plan)
     if (dto.revenueCatProductId && dto.revenueCatProductId !== existingPlan.revenueCatProductId) {
-      const existingByProductId = await this.subscriptionPlanRepository.findOne({ 
+      const existingByProductId = await this.subscriptionPlanRepository.findRawDoc({ 
         revenueCatProductId: dto.revenueCatProductId,
         _id: { $ne: id }
       });
@@ -78,7 +83,7 @@ export class SubscriptionPlanAdminService {
     }
 
     try {
-      const updatedPlan = await this.subscriptionPlanRepository.findOneAndUpdate({ _id: id }, dto, { new: true });
+      const updatedPlan = await this.subscriptionPlanRepository.findOneAndUpdate({ _id: id }, dto);
       if (!updatedPlan) {
         throw new NotFoundException(`Subscription plan with ID '${id}' not found`);
       }
