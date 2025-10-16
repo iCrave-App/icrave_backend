@@ -14,6 +14,7 @@ import { AuthModule } from './auth/auth.module';
 import { FileSystemStoredFile, NestjsFormDataModule } from 'nestjs-form-data'
 import { MatchModule } from './match/match.module';
 import { ChatModule } from './chat/chat.module';
+import { SubscriptionModule } from './subscription/subscription.module';
 
 @Module({
   controllers: [AppController],
@@ -44,7 +45,8 @@ import { ChatModule } from './chat/chat.module';
     CommonModule,
     MatchModule,
     NotificationsModule,
-    ChatModule
+    ChatModule,
+    SubscriptionModule
   ],
 })
 export class AppModule {}

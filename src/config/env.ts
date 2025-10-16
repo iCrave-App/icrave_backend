@@ -33,4 +33,10 @@ export default () => ({
     appCertificate: process.env.AGORA_APP_CERTIFICATE,
     expirationTimeInSeconds: 3600
   },
+  revenueCat: {
+    apiKey: process.env.REVENUECAT_API_KEY,
+    webhookSecret: process.env.REVENUECAT_WEBHOOK_SECRET,
+    baseUrl: process.env.REVENUECAT_BASE_URL || 'https://api.revenuecat.com/v1',
+    environment: process.env.REVENUECAT_ENVIRONMENT || 'production',
+  },
 });
