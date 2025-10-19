@@ -10,11 +10,12 @@ import { UserSubscription, UserSubscriptionSchema } from './schemas/user-subscri
 import { CategoryFeature, CategoryFeatureSchema } from './schemas/category-feature.schema';
 
 // Controllers
-import { WebhookController, AdminController } from './controllers';
+import { WebhookController, AdminController, SubscriptionController } from './controllers';
 import { SeederController } from './controllers/seeder.controller';
 
 // Services
 import { AdminService } from './services/admin.service';
+import { SubscriptionService } from './services/subscription.service';
 import { SubscriptionPlanAdminService } from './services/admin/subscription-plan-admin.service';
 import { SubscriptionPlanCategoryAdminService } from './services/admin/subscription-plan-category-admin.service';
 import { FeatureAdminService } from './services/admin/feature-admin.service';
@@ -61,6 +62,7 @@ import { SubscriptionSeeder } from './seeders/subscription.seeder';
   controllers: [
     WebhookController,
     AdminController,
+    SubscriptionController,
     SeederController,
   ],
   providers: [
@@ -69,6 +71,9 @@ import { SubscriptionSeeder } from './seeders/subscription.seeder';
     
     // Seeders
     SubscriptionSeeder,
+    
+    // Client Services
+    SubscriptionService,
     
     // Admin Services
     AdminService,
@@ -96,6 +101,9 @@ import { SubscriptionSeeder } from './seeders/subscription.seeder';
   exports: [
     // Configuration
     SubscriptionConfigService,
+    
+    // Client Services
+    SubscriptionService,
     
     // Admin Services
     AdminService,

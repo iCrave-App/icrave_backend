@@ -17,6 +17,5 @@ export * from './webhook-processors';
 export * from './admin.service';
 export * from './admin';
 
-// Service implementations will be added in subsequent tasks
-// export * from './subscription.service';
-// export * from './webhook.service';
+// Client services
+export * from './subscription.service';

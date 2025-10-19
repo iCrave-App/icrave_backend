@@ -4,9 +4,7 @@ import { IFeature } from './feature.interface';
 
 export interface ISubscriptionService {
   getUserSubscriptionStatus(userId: string): Promise<IUserSubscriptionStatus>;
-  getUserFeatureEntitlements(userId: string): Promise<IFeatureEntitlement[]>;
   getAvailableSubscriptionPlans(): Promise<ISubscriptionPlanWithFeatures[]>;
-  checkFeatureAccess(userId: string, featureKey: string): Promise<boolean>;
 }
 
 export interface IUserSubscriptionStatus {
@@ -14,7 +12,6 @@ export interface IUserSubscriptionStatus {
   plan: ISubscriptionPlan | null;
   isActive: boolean;
   expiresAt?: Date;
-  features: string[];
 }
 
 export interface IFeatureEntitlement {

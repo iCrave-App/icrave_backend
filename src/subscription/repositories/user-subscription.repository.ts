@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AbstractRepository } from '../../common/database/abstract.repository';
-import { UserSubscription, UserSubscriptionDocument } from '../schemas/user-subscription.schema';
+import { SubscriptionStatus, UserSubscription, UserSubscriptionDocument } from '../schemas/user-subscription.schema';
 
 @Injectable()
 export class UserSubscriptionRepository extends AbstractRepository<UserSubscriptionDocument> {
@@ -28,7 +28,7 @@ export class UserSubscriptionRepository extends AbstractRepository<UserSubscript
     return this.userSubscriptionModel
       .findOne({
         userId,
-        status: 'active',
+        status: SubscriptionStatus.ACTIVE,
         $or: [
           { expiresAt: { $gt: now } },
           { expiresAt: null }

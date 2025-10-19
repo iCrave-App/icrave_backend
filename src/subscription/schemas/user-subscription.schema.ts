@@ -42,7 +42,7 @@ export class UserSubscription {
 
   @Prop({ 
     required: true, 
-    enum: Object.values(SubscriptionStatus),
+    enum: SubscriptionStatus,
     index: true
   })
   status: SubscriptionStatus;
