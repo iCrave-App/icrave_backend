@@ -30,7 +30,6 @@ export class SubscriptionService implements ISubscriptionService {
       if (!subscription) {
         return {
           subscription: null,
-          plan: null,
           isActive: false,
         };
       }
@@ -41,18 +40,14 @@ export class SubscriptionService implements ISubscriptionService {
       if (!isActive) {
         return {
           subscription: subscription.toObject(),
-          plan: null,
           isActive: false,
           expiresAt: subscription.expiresAt,
         };
       }
 
-      // Get features for the active subscription
-      const features = await this.getSubscriptionFeatures(subscription.subscriptionPlanId._id.toString());
 
       return {
         subscription: subscription.toObject(),
-        plan: (subscription.subscriptionPlanId as any).toObject(),
         isActive: true,
         expiresAt: subscription.expiresAt,
       };

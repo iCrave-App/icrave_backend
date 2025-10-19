@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AbstractRepository } from '../../common/database/abstract.repository';
 import { SubscriptionStatus, UserSubscription, UserSubscriptionDocument } from '../schemas/user-subscription.schema';
+import { convertToObjectId } from 'src/common/helpers/helpers';
 
 @Injectable()
 export class UserSubscriptionRepository extends AbstractRepository<UserSubscriptionDocument> {
@@ -16,7 +17,7 @@ export class UserSubscriptionRepository extends AbstractRepository<UserSubscript
   }
 
   async findByUserId(userId: string): Promise<UserSubscriptionDocument | null> {
-    return this.userSubscriptionModel
+    return await this.userSubscriptionModel
       .findOne({ userId })
       .populate('subscriptionPlanId')
       .sort({ createdAt: -1 })
@@ -25,9 +26,9 @@ export class UserSubscriptionRepository extends AbstractRepository<UserSubscript
 
   async findActiveByUserId(userId: string): Promise<UserSubscriptionDocument | null> {
     const now = new Date();
-    return this.userSubscriptionModel
+    return await this.userSubscriptionModel
       .findOne({
-        userId,
+        userId: convertToObjectId(userId),
         status: SubscriptionStatus.ACTIVE,
         $or: [
           { expiresAt: { $gt: now } },

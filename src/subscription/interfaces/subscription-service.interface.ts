@@ -9,7 +9,6 @@ export interface ISubscriptionService {
 
 export interface IUserSubscriptionStatus {
   subscription: IUserSubscription | null;
-  plan: ISubscriptionPlan | null;
   isActive: boolean;
   expiresAt?: Date;
 }
