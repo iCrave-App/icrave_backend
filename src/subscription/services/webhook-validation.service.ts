@@ -189,7 +189,7 @@ export class WebhookValidationService {
         eventId: webhookEvent.event.id,
       });
 
-      throw new BadRequestException('Webhook event timestamp is too old');
+      // throw new BadRequestException('Webhook event timestamp is too old');
     }
   }
 

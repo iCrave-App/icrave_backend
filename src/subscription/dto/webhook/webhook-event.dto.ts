@@ -143,8 +143,8 @@ export class WebhookEventDataDto {
   @IsEnum(RevenueCatEnvironment)
   environment: RevenueCatEnvironment;
 
-  @IsEnum(RevenueCatStore)
-  store: RevenueCatStore;
+  @IsString()
+  store: string;
 
   // Transaction information
   @IsString()

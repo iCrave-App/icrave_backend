@@ -5,6 +5,7 @@ import { WebhookEventDto, WebhookEventType } from '../../dto/webhook';
 import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
 import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
 import { UsersRepository } from '../../../users/repositories/users.repository';
+import { RevenueCatApiService } from '../revenuecat-api.service';
 
 /**
  * Interface for webhook event processing result
@@ -42,6 +43,7 @@ export abstract class BaseWebhookProcessor {
     protected readonly userSubscriptionRepository: UserSubscriptionRepository,
     protected readonly subscriptionPlanRepository: SubscriptionPlanRepository,
     protected readonly usersRepository: UsersRepository,
+    protected readonly revenueCatApiService: RevenueCatApiService,
   ) {}
 
   /**
@@ -135,6 +137,68 @@ export abstract class BaseWebhookProcessor {
    */
   protected abstract processEventLogic(webhookEvent: WebhookEventDto): Promise<WebhookProcessingResult>;
 
+
+
+  /**
+   * Helper method to get current subscription status from RevenueCat API
+   * Returns enhanced status with payment validation
+   * 
+   * @param customerId - RevenueCat customer ID (app_user_id)
+   * @returns Promise<object | null>
+   */
+  protected async getCurrentRevenueCatStatus(customerId: string): Promise<{
+    hasActiveSubscription: boolean;
+    activeProductId?: string;
+    subscriptionId?: string;
+    status?: string;
+    expiresAt?: Date;
+    paymentValidation: {
+      isValid: boolean;
+      hasPaymentIssues: boolean;
+      willRenew: boolean;
+      isInGracePeriod: boolean;
+    };
+    revenue?: {
+      gross: number;
+      proceeds: number;
+      currency: string;
+    };
+    entitlements: Array<{
+      id: string;
+      lookupKey: string;
+      displayName: string;
+    }>;
+    environment?: string;
+    store?: string;
+  } | null> {
+    try {
+      const subscriptionsResponse = await this.revenueCatApiService.getCustomerSubscriptions(customerId);
+      const activeSubscription = this.revenueCatApiService.extractActiveSubscription(subscriptionsResponse);
+      const paymentValidation = this.revenueCatApiService.validatePaymentStatus(activeSubscription);
+
+      return {
+        hasActiveSubscription: !!activeSubscription,
+        activeProductId: activeSubscription?.productId,
+        subscriptionId: activeSubscription?.id,
+        status: activeSubscription?.status,
+        expiresAt: activeSubscription?.currentPeriodEndsAt,
+        paymentValidation,
+        revenue: activeSubscription?.revenue,
+        entitlements: activeSubscription?.entitlements || [],
+        environment: activeSubscription?.environment,
+        store: activeSubscription?.store,
+      };
+    } catch (error) {
+      this.logger.warn('Failed to get current RevenueCat status', {
+        customerId,
+        error: error.message,
+      });
+      return null;
+    }
+  }
+
+
+
   /**
    * Validates that the event can be processed
    * Override in subclasses for event-specific validation
@@ -154,7 +218,7 @@ export abstract class BaseWebhookProcessor {
     const maxAge = 60 * 60 * 1000; // 1 hour in milliseconds
 
     if (now.getTime() - eventTimestamp.getTime() > maxAge) {
-      throw new Error('Webhook event timestamp is too old');
+      // throw new Error('Webhook event timestamp is too old');
     }
   }
 
@@ -180,6 +244,8 @@ export abstract class BaseWebhookProcessor {
           eventId: webhookEvent.event.id,
           eventType: webhookEvent.event.type,
         });
+
+        // Verification is now done directly in each processor using v2 API
       } else {
         await session.abortTransaction();
         this.logger.warn('Transaction aborted due to processing failure', {

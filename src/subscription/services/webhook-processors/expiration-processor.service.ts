@@ -6,6 +6,7 @@ import { WebhookEventDto } from '../../dto/webhook';
 import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
 import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
 import { UsersRepository } from '../../../users/repositories/users.repository';
+import { RevenueCatApiService } from '../revenuecat-api.service';
 import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
@@ -21,8 +22,9 @@ export class ExpirationProcessor extends BaseWebhookProcessor {
     userSubscriptionRepository: UserSubscriptionRepository,
     subscriptionPlanRepository: SubscriptionPlanRepository,
     usersRepository: UsersRepository,
+    revenueCatApiService: RevenueCatApiService,
   ) {
-    super(connection, userSubscriptionRepository, subscriptionPlanRepository, usersRepository);
+    super(connection, userSubscriptionRepository, subscriptionPlanRepository, usersRepository, revenueCatApiService);
   }
 
   /**

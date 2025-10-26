@@ -68,7 +68,7 @@ export class SubscriptionPlanRepository extends AbstractRepository<SubscriptionP
 
   async findByRevenueCatProductId(productId: string): Promise<SubscriptionPlanDocument | null> {
     return this.subscriptionPlanModel
-      .findOne({ revenueCatProductId: productId, isActive: true })
+      .findOne({ revenueProductIdentifier: productId, isActive: true })
       .exec();
   }
 

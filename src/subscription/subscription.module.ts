@@ -23,6 +23,7 @@ import { CategoryFeatureAdminService } from './services/admin/category-feature-a
 
 import { WebhookSecurityService } from './services/webhook-security.service';
 import { WebhookValidationService } from './services/webhook-validation.service';
+import { RevenueCatApiService } from './services/revenuecat-api.service';
 import { InitialPurchaseProcessor } from './services/webhook-processors/initial-purchase-processor.service';
 import { RenewalProcessor } from './services/webhook-processors/renewal-processor.service';
 import { CancellationProcessor } from './services/webhook-processors/cancellation-processor.service';
@@ -85,6 +86,7 @@ import { SubscriptionSeeder } from './seeders/subscription.seeder';
     // Webhook Services
     WebhookSecurityService,
     WebhookValidationService,
+    RevenueCatApiService,
     InitialPurchaseProcessor,
     RenewalProcessor,
     CancellationProcessor,
@@ -115,6 +117,7 @@ import { SubscriptionSeeder } from './seeders/subscription.seeder';
     // Webhook Services
     WebhookSecurityService,
     WebhookValidationService,
+    RevenueCatApiService,
     
     // Repositories
     SubscriptionPlanRepository,

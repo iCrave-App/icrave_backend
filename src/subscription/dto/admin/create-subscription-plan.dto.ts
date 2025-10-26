@@ -22,6 +22,20 @@ export class CreateSubscriptionPlanDto {
   })
   revenueCatProductId: string;
 
+  @IsString()
+  @Transform(({ value }) => value?.trim())
+  @Matches(/^[a-zA-Z0-9_.-]+$/, {
+    message: 'RevenueCat product Identifier must contain only alphanumeric characters, underscores, dots, and hyphens'
+  })
+  revenueProductIdentifier: string;
+
+  @IsString()
+  @Transform(({ value }) => value?.trim())
+  @Matches(/^[a-zA-Z0-9_.-]+$/, {
+    message: 'RevenueCat Entitlement must contain only alphanumeric characters, underscores, dots, and hyphens'
+  })
+  revenueCatEntitlement: string;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean = true;

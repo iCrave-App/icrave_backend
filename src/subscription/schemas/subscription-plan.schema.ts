@@ -39,6 +39,20 @@ export class SubscriptionPlan {
   })
   revenueCatProductId: string;
 
+  @Prop({
+    required: true,
+    trim: true
+  })
+  revenueCatEntitlement: string;
+
+  @Prop({
+    required: true,
+    unique: true,
+    trim: true,
+    index: true
+  })
+  revenueProductIdentifier: string;
+
   @Prop({ 
     default: true,
     index: true

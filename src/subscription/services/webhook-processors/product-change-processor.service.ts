@@ -9,6 +9,7 @@ import { WebhookEventDto } from '../../dto/webhook';
 import { UserSubscriptionRepository } from '../../repositories/user-subscription.repository';
 import { SubscriptionPlanRepository } from '../../repositories/subscription-plan.repository';
 import { UsersRepository } from '../../../users/repositories/users.repository';
+import { RevenueCatApiService } from '../revenuecat-api.service';
 import { SubscriptionStatus } from '../../schemas/user-subscription.schema';
 
 /**
@@ -24,12 +25,14 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
     userSubscriptionRepository: UserSubscriptionRepository,
     subscriptionPlanRepository: SubscriptionPlanRepository,
     usersRepository: UsersRepository,
+    revenueCatApiService: RevenueCatApiService,
   ) {
     super(
       connection,
       userSubscriptionRepository,
       subscriptionPlanRepository,
       usersRepository,
+      revenueCatApiService,
     );
   }
 
@@ -98,6 +101,32 @@ export class ProductChangeProcessor extends BaseWebhookProcessor {
     });
 
     try {
+      // Verify with RevenueCat API and validate product exists
+      const subscriptionPlan = await this.findPlanByProductId(newProductId);
+      if (!subscriptionPlan) {
+        throw new Error(
+          `Subscription plan not found for product ID: ${newProductId}`,
+        );
+      }
+
+      const subscriptionsResponse = await this.revenueCatApiService.getCustomerSubscriptions(appUserId);
+      const isValidProduct = this.revenueCatApiService.validateProductInSubscriptions(
+        subscriptionsResponse,
+        subscriptionPlan.revenueCatProductId
+      );
+
+      if (!isValidProduct) {
+        throw new Error(
+          `New product ID ${newProductId} not found in RevenueCat subscriptions for user ${appUserId}`
+        );
+      }
+
+      this.logger.log('RevenueCat verification for product change', {
+        appUserId,
+        newProductId,
+        isValidProduct,
+      });
+
       // Find the existing subscription
       const existingSubscription =
         await this.userSubscriptionRepository.findByRevenueCatAppUserId(

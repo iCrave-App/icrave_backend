@@ -54,7 +54,7 @@ export class WebhookController {
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
     @Req() req: RawBodyRequest<Request>,
-    @Headers('x-revenuecat-signature') signature: string,
+    @Headers('Authorization') signature: string,
     @Body() payload: any,
   ): Promise<WebhookResponseDto | WebhookErrorResponseDto> {
     const startTime = Date.now();
@@ -70,7 +70,8 @@ export class WebhookController {
 
     try {
       // Step 1: Verify webhook signature
-      await this.verifyWebhookSignature(req, signature, requestId);
+      const signatureValue = signature.replace('Bearer', '').trim();
+      await this.verifyWebhookSignature(signatureValue, requestId);
 
       // Step 2: Validate and transform payload
       const webhookEvent = await this.validateWebhookPayload(payload, requestId);
@@ -109,28 +110,6 @@ export class WebhookController {
   }
 
   /**
-   * Health check endpoint for webhook service
-   * Verifies that webhook security is properly configured
-   * 
-   * @returns Object with health status
-   */
-  @Post('health')
-  @HttpCode(HttpStatus.OK)
-  async healthCheck(): Promise<{ status: string; timestamp: string; security: boolean }> {
-    const isSecurityConfigured = this.webhookSecurityService.isSecurityConfigured();
-    
-    this.logger.debug('Webhook health check performed', {
-      securityConfigured: isSecurityConfigured,
-    });
-
-    return {
-      status: isSecurityConfigured ? 'healthy' : 'warning',
-      timestamp: new Date().toISOString(),
-      security: isSecurityConfigured,
-    };
-  }
-
-  /**
    * Verifies the webhook signature for authenticity
    * 
    * @param req - Raw request object
@@ -139,7 +118,6 @@ export class WebhookController {
    * @throws UnauthorizedException if signature is invalid
    */
   private async verifyWebhookSignature(
-    req: RawBodyRequest<Request>,
     signature: string,
     requestId: string,
   ): Promise<void> {
@@ -148,21 +126,12 @@ export class WebhookController {
       throw new UnauthorizedException('Webhook signature required');
     }
 
-    // Get raw body for signature verification
-    const rawBody = req.rawBody;
-    if (!rawBody) {
-      this.logger.error('Raw body not available for signature verification', { requestId });
-      throw new BadRequestException('Unable to verify webhook signature');
-    }
-
-    const payload = rawBody.toString('utf8');
-    const isValid = this.webhookSecurityService.verifySignature(payload, signature);
+    const isValid = this.webhookSecurityService.verifySignature(signature);
 
     if (!isValid) {
       this.logger.warn('Invalid webhook signature', {
         requestId,
         signaturePrefix: signature.substring(0, 8) + '...',
-        payloadLength: payload.length,
       });
       throw new UnauthorizedException('Invalid webhook signature');
     }
@@ -533,8 +502,7 @@ export class WebhookController {
   @Post('async')
   @HttpCode(HttpStatus.ACCEPTED)
   async handleWebhookAsync(
-    @Req() req: RawBodyRequest<Request>,
-    @Headers('x-revenuecat-signature') signature: string,
+    @Headers('Authorization') signature: string,
     @Body() payload: any,
   ): Promise<{ message: string; requestId: string }> {
     const requestId = this.generateRequestId();
@@ -547,7 +515,8 @@ export class WebhookController {
 
     try {
       // Verify signature first
-      await this.verifyWebhookSignature(req, signature, requestId);
+      const signatureValue = signature.replace('Bearer', '').trim();
+      await this.verifyWebhookSignature(signatureValue, requestId);
 
       // Validate payload
       const webhookEvent = await this.validateWebhookPayload(payload, requestId);
