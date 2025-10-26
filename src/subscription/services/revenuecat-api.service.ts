@@ -302,7 +302,7 @@ export class RevenueCatApiService {
    * @returns Payment validation result
    */
   validatePaymentStatus(
-    subscription: ReturnType<typeof this.extractActiveSubscription>,
+    subscription
   ): {
     isValid: boolean;
     hasPaymentIssues: boolean;
