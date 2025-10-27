@@ -5,6 +5,7 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "assets": ["notifications/email-templates/**/*"],
-    "watchAssets": true
+    "watchAssets": true,
+    "outDir": "dist"
   }
 }
