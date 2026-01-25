@@ -35,6 +35,7 @@ export class MatchService {
   async findMatches(userDoc: UserDocument, options: FindMatchesDto) {
     try {
       const userId = userDoc._id.toString();
+      this.logger.log(`findMatches called for user: ${userId}, matchType: ${options.matchType}`);
   
       // Get blocked users (both directions)
       const blockedUsers = await this.userBlockRepository.findWithDistinct({
@@ -44,14 +45,13 @@ export class MatchService {
         ]
       }, 'blockedUser');
   
-      // Get users already interacted with
-      // const interactedUsers = await this.userInteractionRepository.findWithDistinct({
-      //   fromUserId: userId
-      // }, 'toUserId');
+      this.logger.log(`Blocked users: ${blockedUsers.length}`);
   
       const matches = await this.userMatchRepository.findMatches(userDoc, options, blockedUsers)
+      this.logger.log(`findMatches result: ${JSON.stringify(matches.metadata)}`);
       return matches;
     } catch (error) {
+      this.logger.error(`Error in findMatches: ${error.message}`);
       ExceptionHelper.handleException(error);
     }
   }
@@ -392,6 +392,151 @@ export class MatchService {
       blockedBy: convertToObjectId(blockedBy),
       blockedUser: convertToObjectId(blockedUser),
       reason
+    });
+  }
+
+  async adminMatchUsers(userId1: string, userId2: string) {
+    this.logger.log(`Admin matching users: ${userId1} and ${userId2}`);
+    return this.transactionHelperService.runTransaction(async (session) => {
+      const [user1, user2] = await Promise.all([
+        this.usersRepository.findById(userId1),
+        this.usersRepository.findById(userId2)
+      ]);
+
+      if (!user1 || !user2) throw new Error('One or both users not found');
+      
+      this.logger.log(`Users found: ${user1.firstName} and ${user2.firstName}`);
+
+      const interaction1 = await this.userInteractionRepository.findDoc({
+        fromUserId: convertToObjectId(userId1),
+        toUserId: convertToObjectId(userId2)
+      });
+
+      const interaction2 = await this.userInteractionRepository.findDoc({
+        fromUserId: convertToObjectId(userId2),
+        toUserId: convertToObjectId(userId1)
+      });
+      
+      this.logger.log(`Existing interactions - user1->user2: ${!!interaction1}, user2->user1: ${!!interaction2}`);
+
+      if (interaction1) {
+        await this.userInteractionRepository.updateOne(
+          { fromUserId: convertToObjectId(userId1), toUserId: convertToObjectId(userId2) },
+          { $set: { interactionType: 'like', isMatch: true, matchedAt: new Date() } },
+          session
+        );
+        this.logger.log('Updated interaction1');
+      } else {
+        await this.userInteractionRepository.create(
+          { fromUserId: convertToObjectId(userId1), toUserId: convertToObjectId(userId2), interactionType: 'like', isMatch: true, matchedAt: new Date() },
+          session
+        );
+        this.logger.log('Created interaction1');
+      }
+
+      if (interaction2) {
+        await this.userInteractionRepository.updateOne(
+          { fromUserId: convertToObjectId(userId2), toUserId: convertToObjectId(userId1) },
+          { $set: { interactionType: 'like', isMatch: true, matchedAt: new Date() } },
+          session
+        );
+        this.logger.log('Updated interaction2');
+      } else {
+        await this.userInteractionRepository.create(
+          { fromUserId: convertToObjectId(userId2), toUserId: convertToObjectId(userId1), interactionType: 'like', isMatch: true, matchedAt: new Date() },
+          session
+        );
+        this.logger.log('Created interaction2');
+      }
+
+      // Create/update UserMatch entries for both directions
+      this.logger.log('Calculating match score...');
+      const matchScore = await this.calculateMatchScore(user1, user2);
+      this.logger.log(`Match score calculated: ${matchScore.total}`);
+      
+      // Ensure match score is at least 1 for admin matches
+      const finalMatchScore = matchScore.total > 0 ? matchScore.total : 1;
+      
+      // Check if UserMatch entries exist
+      const existingMatch1 = await this.userMatchRepository.findDoc({
+        userId: convertToObjectId(userId1),
+        matchUserId: convertToObjectId(userId2)
+      });
+      
+      const existingMatch2 = await this.userMatchRepository.findDoc({
+        userId: convertToObjectId(userId2),
+        matchUserId: convertToObjectId(userId1)
+      });
+      
+      this.logger.log(`Existing UserMatch - user1->user2: ${!!existingMatch1}, user2->user1: ${!!existingMatch2}`);
+      
+      if (existingMatch1) {
+        await this.userMatchRepository.updateOne(
+          { userId: convertToObjectId(userId1), matchUserId: convertToObjectId(userId2) },
+          { 
+            $set: { 
+              matchScore: finalMatchScore,
+              interestOverlap: matchScore.interestScore,
+              questionCompatibility: matchScore.questionScore,
+              lastCalculated: new Date()
+            } 
+          },
+          session
+        );
+        this.logger.log('Updated UserMatch1');
+      } else {
+        await this.userMatchRepository.create(
+          {
+            userId: convertToObjectId(userId1),
+            matchUserId: convertToObjectId(userId2),
+            matchScore: finalMatchScore,
+            interestOverlap: matchScore.interestScore,
+            questionCompatibility: matchScore.questionScore,
+            lastCalculated: new Date()
+          },
+          session
+        );
+        this.logger.log('Created UserMatch1');
+      }
+      
+      if (existingMatch2) {
+        await this.userMatchRepository.updateOne(
+          { userId: convertToObjectId(userId2), matchUserId: convertToObjectId(userId1) },
+          { 
+            $set: { 
+              matchScore: finalMatchScore,
+              interestOverlap: matchScore.interestScore,
+              questionCompatibility: matchScore.questionScore,
+              lastCalculated: new Date()
+            } 
+          },
+          session
+        );
+        this.logger.log('Updated UserMatch2');
+      } else {
+        await this.userMatchRepository.create(
+          {
+            userId: convertToObjectId(userId2),
+            matchUserId: convertToObjectId(userId1),
+            matchScore: finalMatchScore,
+            interestOverlap: matchScore.interestScore,
+            questionCompatibility: matchScore.questionScore,
+            lastCalculated: new Date()
+          },
+          session
+        );
+        this.logger.log('Created UserMatch2');
+      }
+
+      this.logger.log('Emitting match event');
+      this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, {
+        userId: userId1,
+        targetUserId: userId2,
+        isMatch: true
+      } as IUserUpdateMatchStatEvent);
+
+      this.logger.log('Admin match completed successfully');
+      return { message: 'Users matched successfully' };
     });
   }
 }

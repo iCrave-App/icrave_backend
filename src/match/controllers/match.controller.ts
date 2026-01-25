@@ -5,14 +5,14 @@ import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums';
 import { UserDocument } from 'src/users/schemas';
-import { FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto} from '../dto';
+import { AdminMatchUsersDto, FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto } from '../dto';
 import { MatchService } from '../services';
 
 @Controller('match')
 export class MatchController {
   constructor(
     private readonly matchService: MatchService,
-  ) {}
+  ) { }
 
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER)
@@ -37,6 +37,14 @@ export class MatchController {
   @Post("/block")
   async blockUser(@CurrentUser() user: UserDocument, @Body() payload: UserBlockDto) {
     const response = await this.matchService.toggleUserBlock(user, payload)
+    return new SuccessResponse(response.message);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.ADMIN)
+  @Post("/admin/match-users")
+  async adminMatchUsers(@Body() payload: AdminMatchUsersDto) {
+    const response = await this.matchService.adminMatchUsers(payload.userId1, payload.userId2);
     return new SuccessResponse(response.message);
   }
 }

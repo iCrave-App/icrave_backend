@@ -337,6 +337,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
   
       if (matchType === MatchType.MATCH) {
         // Get matched users (users who have mutually matched with current user)
+        this.logger.log(`Fetching matched interactions for user: ${userDoc._id}`);
+        
         const matchedInteractions = await this.userInteractionRepository.find(
           {
             isMatch: true,
@@ -347,15 +349,21 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
           }
         );
 
+        this.logger.log(`Found ${matchedInteractions.length} matched interactions`);
+
         const matchedUserIds = matchedInteractions.map(interaction => 
           interaction.fromUserId.toString() === userDoc._id.toString() 
             ? interaction.toUserId.toString() 
             : interaction.fromUserId.toString()
         );
         
+        this.logger.log(`Matched user IDs: ${JSON.stringify(matchedUserIds)}`);
+        
         // Only show matches
         includeIds = [...new Set(matchedUserIds.map(id => id.toString()))];
         includeIds = includeIds.map(id => convertToObjectId(id.toString()));
+        
+        this.logger.log(`Final includeIds count: ${includeIds.length}`);
       } else if (matchType === MatchType.LIKE) {
          // Get users who have liked the current user but haven't matched
         const likesReceived = await this.userInteractionRepository.findWithDistinct(
@@ -417,6 +425,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         matchUserIdCondition = { matchUserId: { $in: includeIds } };
       }
   
+      this.logger.log(`Query match condition: ${JSON.stringify({ userId: userDoc._id, matchScore: { $gt: 0 }, ...matchUserIdCondition })}`);
+      
       const query = [
         {
           $match: {
