@@ -20,29 +20,62 @@ export class PushNotificationService {
     private readonly oneSignalService: OneSignalService,
     private readonly userNotificationPreferenceRepository: UserNotificationPreferenceRepository,
     private readonly usersRepository: UsersRepository,
-  ) {}
+  ) { }
 
   async sendPushNotificationWithPreference(payload: IPushNotificationWithPreference) {
     const { userId, notificationType, ...notificationPayload } = payload;
-    
+
     const isEnabled = await this.checkUserPreference(userId, notificationType);
     if (!isEnabled) {
       this.logger.log(`Push notification blocked for user ${userId}, type: ${notificationType}`);
       return;
     }
 
-    if (!notificationPayload.pushToken) return;
-    
+    if (!notificationPayload.pushToken) {
+      this.logger.warn(`No push token for user ${userId}, skipping notification`);
+      return;
+    }
+
     const { title, message, pushToken, data = {} } = notificationPayload;
-    const input = new NotificationByDeviceBuilder()
-      .setIncludePlayerIds([pushToken])
-      .notification()
-      .setContents({ en: message })
-      .setHeadings({ en: title })
-      .setAttachments({ data })
-      .build();
-    
-    await this.oneSignalService.createNotification(input);
+
+    // Validate that pushToken is a valid UUID (OneSignal Player ID format)
+    // OneSignal Player IDs are UUIDs, FCM tokens are long strings with colons
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(pushToken)) {
+      this.logger.warn(`Invalid OneSignal player ID format for user ${userId}. Token appears to be FCM format, not OneSignal Player ID. Skipping push notification.`);
+      this.logger.warn(`Token: ${pushToken.substring(0, 20)}...`);
+      return;
+    }
+
+    this.logger.debug(`Sending push notification to user ${userId}`);
+
+    try {
+      const input = new NotificationByDeviceBuilder()
+        .setIncludePlayerIds([pushToken])
+        .notification()
+        .setContents({ en: message })
+        .setHeadings({ en: title })
+        .setAttachments({ data })
+        .build();
+
+      const result = await this.oneSignalService.createNotification(input);
+      this.logger.debug(`OneSignal response: ${JSON.stringify(result)}`);
+    } catch (error) {
+      this.logger.error(`OneSignal API error for user ${userId}:`);
+      this.logger.error(`Error message: ${error.message}`);
+
+      // Log Axios error details if available
+      if (error.response) {
+        this.logger.error(`Status: ${error.response.status}`);
+        this.logger.error(`Response data: ${JSON.stringify(error.response.data)}`);
+      }
+      if (error.config) {
+        this.logger.error(`Request URL: ${error.config.url}`);
+        this.logger.error(`Request data: ${JSON.stringify(error.config.data)}`);
+      }
+
+      throw error; // Re-throw so caller knows it failed
+    }
   }
 
   async sendMultiplePushNotificationWithPreference(
@@ -51,19 +84,19 @@ export class PushNotificationService {
     notificationPayload: Omit<ISendPushNotification, 'pushToken' | 'pushTokens'>
   ) {
     const enabledUsers = await this.filterUsersByPreference(userIds, notificationType);
-    
+
     if (enabledUsers.length === 0) {
       this.logger.log(`No users have enabled ${notificationType} notifications`);
       return;
     }
 
     const pushTokens = await this.getPushTokensForUsers(enabledUsers);
-    
+
     if (pushTokens.length > 0) {
       const { title, message, data = {} } = notificationPayload;
       const batchSize = 2000;
       const tokenBatches = this.chunkArray(pushTokens, batchSize);
-      
+
       const sendPromises = tokenBatches.map(async (tokens) => {
         const input = new NotificationByDeviceBuilder()
           .setIncludePlayerIds(tokens)
@@ -72,10 +105,10 @@ export class PushNotificationService {
           .setHeadings({ en: title })
           .setAttachments({ data })
           .build();
-        
+
         return this.oneSignalService.createNotification(input);
       });
-      
+
       await Promise.all(sendPromises);
     }
   }
@@ -85,11 +118,11 @@ export class PushNotificationService {
       const preferences = await this.userNotificationPreferenceRepository.findUserPreferences(
         new Types.ObjectId(userId)
       );
-      
-      const preference = preferences.find(p => 
+
+      const preference = preferences.find(p =>
         (p.settingId as any)?.name === notificationType
       );
-      
+
       return preference?.isEnabled || false;
     } catch (error) {
       this.logger.error(`Error checking user preference: ${error.message}`);
@@ -102,23 +135,23 @@ export class PushNotificationService {
     notificationType: string
   ): Promise<Types.ObjectId[]> {
     const enabledUsers: Types.ObjectId[] = [];
-    
+
     for (const userId of userIds) {
       const isEnabled = await this.checkUserPreference(userId, notificationType);
       if (isEnabled) {
         enabledUsers.push(new Types.ObjectId(userId));
       }
     }
-    
+
     return enabledUsers;
   }
 
   private async getPushTokensForUsers(userIds: Types.ObjectId[]): Promise<string[]> {
-    const users = await this.usersRepository.find({ 
+    const users = await this.usersRepository.find({
       _id: { $in: userIds },
       pushToken: { $exists: true, $ne: null }
     });
-    
+
     return users.map(user => user.pushToken).filter(token => token);
   }
 

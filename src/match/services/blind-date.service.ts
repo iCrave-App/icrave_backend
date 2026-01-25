@@ -1,7 +1,7 @@
 import { convertToObjectId } from 'src/common/helpers/helpers';
 import { Injectable, Logger, NotFoundException, BadRequestException, Body } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { 
+import {
   CreateBlindDateRequestDto,
   SelectBlindDateMatchDto,
   ProvideDateDetailsDto,
@@ -41,24 +41,24 @@ export class BlindDateService {
     private eventEmitter: EventEmitter2,
     private readonly blindDateRequestRepository: BlindDateRequestRepository,
     private readonly notificationHelper: NotificationHelper
-  ) {}
+  ) { }
 
   async createBlindDateRequest(
     user: UserDocument,
     createDto: CreateBlindDateRequestDto
-  ){
+  ) {
     try {
       // Verify required fields
       // if (!createDto.dateType) {
       //   throw new BadRequestException('Date type is required');
       // }
-      
+
       // // Verify payment
       // const paymentVerified = await this.paymentService.verifyPayment(
       //   createDto.transactionRef, 
       //   500 // $5.00 in cents
       // );
-      
+
       // if (!paymentVerified) {
       //   throw new BadRequestException('Payment verification failed');
       // }
@@ -69,9 +69,9 @@ export class BlindDateService {
         venueType: createDto?.venueType || [],
         // proposedDates: createDto.proposedDates || []
       };
-      
-   
-        // Use provided preferences
+
+
+      // Use provided preferences
       preferences = {
         ...preferences,
         maxDistance: createDto.preferences.maxDistance || 50,
@@ -90,49 +90,58 @@ export class BlindDateService {
         status: BlindDateStatus.PENDING,
       });
 
-      
+
       // Queue up background job to find potential matches
       const eventData: IBlindDatePotentialMatchEvent = {
         blindDateRequestId: blindDateRequest._id.toString(),
       };
       this.eventEmitter.emit(BLIND_DATE_POTENTIAL_MATCH_EVENT, eventData);
-     
+
       return blindDateRequest;
     } catch (error) {
       this.logger.error(error);
       ExceptionHelper.handleException(error);
     }
   }
-
   /**
    * Find suggested matches for blind date
    */
   @OnEvent(BLIND_DATE_POTENTIAL_MATCH_EVENT)
   private async findAndSuggestMatches(payload: IBlindDatePotentialMatchEvent) {
     const { blindDateRequestId } = payload;
+    this.logger.log(`=== findAndSuggestMatches START for request: ${blindDateRequestId} ===`);
+
     try {
       const blindDateRequest = await this.blindDateRequestRepository.findById(blindDateRequestId);
       if (!blindDateRequest || blindDateRequest.status !== BlindDateStatus.PENDING) {
+        this.logger.log(`Blind date request not found or not pending. Status: ${blindDateRequest?.status}`);
         return;
       }
 
       const user = await this.usersRepository.findById(blindDateRequest.requesterId.toString());
       if (!user) {
+        this.logger.log(`User not found for requester: ${blindDateRequest.requesterId}`);
         return;
       }
 
+      this.logger.log(`Finding potential matches for user: ${user._id}, preferences: ${JSON.stringify(blindDateRequest.preferences)}`);
+
       // Find potential matches
       const potentialMatches = await this.findPotentialBlindDateMatches(
-        user, 
+        user,
         blindDateRequest.preferences
       );
+
+      this.logger.log(`Found ${potentialMatches.length} potential matches`);
 
       const filter = { _id: convertToObjectId(blindDateRequestId) }
 
       // Use only top 5 matches with score above threshold
       const goodMatches = potentialMatches
-        .filter(match => match.score > 35) // Minimum compatibility threshold
+        .filter(match => match.score > 20)
         .slice(0, 5);
+
+      this.logger.log(`Good matches (score > 10): ${goodMatches.length}`);
 
       if (goodMatches.length > 0) {
         // Update blind date request with suggested matches
@@ -142,44 +151,62 @@ export class BlindDateService {
           status: BlindDateStatus.PENDING
         }));
 
+        this.logger.log(`Updating blind date with ${matches.length} suggested matches`);
+
         await this.blindDateRequestRepository.findOneAndUpdate(filter, {
           suggestedMatches: matches,
           status: BlindDateStatus.MATCHES_SUGGESTED,
           matchesSuggestedAt: new Date()
         });
 
-        const notification: INotification = {
-          userId: user._id.toString(),
-          title: "Blind Date Matches!",
-          content: "You’ve been matched in a blind date! Want to reveal?",
-          type: NotificationType.BLIND_DATE_MATCHES,
-          entityId: blindDateRequestId
-        };
-        await this.notificationService.createNotification(notification);
-        await this.notificationHelper.sendBlindDateNotification(notification);
+        this.logger.log(`Blind date updated to MATCHES_SUGGESTED`);
+
+        // Send notifications (wrapped in try-catch to prevent notification failures from breaking the flow)
+        try {
+          const notification: INotification = {
+            userId: user._id.toString(),
+            title: "Blind Date Matches!",
+            content: "You've been matched in a blind date! Want to reveal?",
+            type: NotificationType.BLIND_DATE_MATCHES,
+            entityId: blindDateRequestId
+          };
+          await this.notificationService.createNotification(notification);
+          await this.notificationHelper.sendBlindDateNotification(notification);
+          this.logger.log(`Notifications sent successfully`);
+        } catch (notifError) {
+          this.logger.warn(`Failed to send notification but match process continues: ${notifError.message}`);
+        }
       } else {
         // No good matches found, need admin review
+        this.logger.log(`No good matches found, setting status to NEEDS_REVIEW`);
+
         await this.blindDateRequestRepository.findOneAndUpdate(filter, {
           status: BlindDateStatus.NEEDS_REVIEW,
           adminNote: 'No suitable matches found automatically. Needs manual matching.'
         });
 
-        // Notify user of delay
-        const notification: INotification = {
-          userId: user._id.toString(),
-          title: "Blind Date Request Received",
-          content: "We are working on finding your perfect blind date match. This may take a little extra time.",
-          type: NotificationType.BLIND_DATE_IN_REVIEW,
-          entityId: blindDateRequestId
-        };
-        await this.notificationService.createNotification(notification);
-        await this.notificationHelper.sendBlindDateNotification(notification);
+        // Notify user of delay (wrapped in try-catch)
+        try {
+          const notification: INotification = {
+            userId: user._id.toString(),
+            title: "Blind Date Request Received",
+            content: "We are working on finding your perfect blind date match. This may take a little extra time.",
+            type: NotificationType.BLIND_DATE_IN_REVIEW,
+            entityId: blindDateRequestId
+          };
+          await this.notificationService.createNotification(notification);
+          await this.notificationHelper.sendBlindDateNotification(notification);
+        } catch (notifError) {
+          this.logger.warn(`Failed to send notification: ${notifError.message}`);
+        }
 
         // TODO: Notify admins about manual matching needed
       }
+
+      this.logger.log(`=== findAndSuggestMatches END for request: ${blindDateRequestId} ===`);
     } catch (error) {
-      this.logger.error(error);
-      this.logger.error(`Error finding matches for blind date: ${error.message}`);
+      this.logger.error(`Error in findAndSuggestMatches: ${error.message}`);
+      this.logger.error(error.stack);
     }
   }
 
@@ -190,32 +217,42 @@ export class BlindDateService {
     try {
       // Get blocked users (both directions)
       const blockedUserIds = await this.usersBlockRepository.getBlockedUserIds(user._id);
-      
+
       // Calculate age range based on preference type
       const ageFilter = this.buildAgeFilterFromPreferences(preferences, user);
-      
+
       // Find existing matches in the system for pre-scoring
       const existingMatches = await this.blindDateRequestRepository.findPotentialMatchesForUser(
-        user._id.toString(),  { minMatchScore: 60, limit: 100 }
+        user._id.toString(), { minMatchScore: 60, limit: 100 }
       );
-      
+
       // Extract match user IDs to fetch full profiles 
       const matchUserIds = existingMatches.map(match => match.userId.toString());
-      
+
       // Build physical appearance filter
       const physicalAppearanceFilter = await this.buildPhysicalAppearanceFilter(preferences);
-      
+
+      // Auto-detect opposite gender if not specified
+      let targetGender = preferences.gender;
+      if (!targetGender) {
+        // If user is male, look for female and vice versa
+        targetGender = user.gender === 'male' ? 'female' : 'male';
+        this.logger.log(`Gender not specified in preferences, auto-detecting opposite: ${targetGender}`);
+      }
+
       // Get complete user profiles for potential matches
       const matchProfiles = await this.usersRepository.findPotentialMatches({
         ids: matchUserIds,
         userId: user._id,
         blockedUserIds,
-        gender: preferences.gender,
+        gender: targetGender,
         ageFilter,
         physicalAppearanceFilter,
         dateTypeIds: preferences.dateType ? [preferences.dateType] : [],
         interestIds: preferences.interests || [],
       });
+
+      this.logger.log(`Found ${matchProfiles.length} profiles after filtering`);
 
       // Score matches using BlindDate-specific scoring
       const scoredMatches = await Promise.all(
@@ -223,11 +260,11 @@ export class BlindDateService {
           const baseMatch = existingMatches.find(
             m => m.userId.toString() === matchProfile._id.toString()
           );
-          
+
           // Calculate blind date specific score adjustments
           const adjustedScore = await this.calculateBlindDateScore(
-            user, 
-            matchProfile, 
+            user,
+            matchProfile,
             baseMatch?.score || 0,
             preferences
           );
@@ -242,72 +279,106 @@ export class BlindDateService {
       );
 
       // Sort by score descending
-      return scoredMatches.sort((a, b) => b.score - a.score);
+      const sortedMatches = scoredMatches.sort((a, b) => b.score - a.score);
+
+      // Log top 10 scores for debugging
+      const topScores = sortedMatches.slice(0, 10).map(m => ({ userId: m.userId.toString(), score: m.score }));
+      this.logger.log(`Top 10 match scores: ${JSON.stringify(topScores)}`);
+
+      return sortedMatches;
     } catch (error) {
       this.logger.error(`Error finding potential matches: ${error.message}`);
       return [];
     }
   }
 
+  private isFirstMatch = true; // Debug flag to log first match details
+
   private async calculateBlindDateScore(
-    user: UserDocument, 
+    user: UserDocument,
     matchUser: UserDocument,
     baseScore: number,
     preferences: BlindDatePreferences
   ): Promise<number> {
     try {
+      // Log first match data for debugging
+      if (this.isFirstMatch) {
+        this.logger.debug(`=== FIRST MATCH DATA DEBUG ===`);
+        this.logger.debug(`Preferences interests: ${JSON.stringify(preferences.interests?.map(i => i.toString()))}`);
+        this.logger.debug(`Match user interests: ${JSON.stringify(matchUser.interests?.map(i => i.toString()))}`);
+        this.logger.debug(`Preferences appearances: ${JSON.stringify(preferences.physicalAppearances?.map(p => p.toString()))}`);
+        this.logger.debug(`Match user appearances: ${JSON.stringify(matchUser.physicalAppearance?.map(p => p.toString()))}`);
+        this.logger.debug(`Preferences dateType: ${preferences.dateType}`);
+        this.logger.debug(`Match user onboarding: ${JSON.stringify(matchUser.onboardingResponses?.filter(r => r.category === 'date_type'))}`);
+        this.isFirstMatch = false;
+      }
+
       // Start with base score, ensure it's non-negative
       let score = Math.max(0, baseScore);
-            
+      let dateTypeScore = 0;
+      let appearanceScore = 0;
+      let interestScoreValue = 0;
+
       // 1. Date Type Compatibility (+25 points)
       if (preferences.dateType) {
-          const matchUserDatePreferences = this.extractDateTypePreferences(matchUser.onboardingResponses);
-          if (matchUserDatePreferences.includes(preferences.dateType)) {
-            score += 25;
-          } else if (matchUserDatePreferences.length > 0) {
-            score += 5;
-          }
+        const matchUserDatePreferences = this.extractDateTypePreferences(matchUser.onboardingResponses);
+        if (matchUserDatePreferences.includes(preferences.dateType)) {
+          dateTypeScore = 25;
+        } else if (matchUserDatePreferences.length > 0) {
+          dateTypeScore = 5;
+        }
+        score += dateTypeScore;
       }
-      
+
       // 2. Physical appearance match (up to 15 points)
       if (preferences.physicalAppearances?.length > 0) {
         const matchUserAppearances = matchUser.physicalAppearance?.map(p => p.toString()) || [];
         const matchingAppearances = preferences.physicalAppearances.filter(
           pref => matchUserAppearances.includes(pref.toString())
         );
-        
+
         if (matchingAppearances.length > 0) {
           // More precise scoring based on match percentage
           const matchPercentage = matchingAppearances.length / preferences.physicalAppearances.length;
-          score += Math.round(15 * matchPercentage); // Up to 15 points
+          appearanceScore = Math.round(15 * matchPercentage);
         }
+        score += appearanceScore;
       }
 
       // 3. Interest compatibility (up to 30 points)
       if (preferences.interests?.length > 0 && matchUser.interests?.length > 0) {
-        const matchingInterests = matchUser.interests.filter(interest => 
-          preferences.interests.some(id => id.toString() === interest._id.toString())
-        );
+        // Fix: interests may be populated objects with _id, or just ObjectIds
+        const matchingInterests = matchUser.interests.filter(interest => {
+          // Handle both populated objects and plain ObjectIds
+          const interestId = (interest as any)?._id?.toString() || interest.toString();
+          return preferences.interests.some(id => id.toString() === interestId);
+        });
 
         // Calculate both directions of interest matching
         const userToMatchScore = matchingInterests.length / preferences.interests.length;
         const matchToUserScore = matchingInterests.length / matchUser.interests.length;
-        
+
         // Use the average of both directions for a fairer score
         const interestScore = (userToMatchScore + matchToUserScore) / 2;
-        score += Math.round(30 * interestScore); // Up to 30 points
+        interestScoreValue = Math.round(30 * interestScore);
+        score += interestScoreValue;
       }
 
       // 4. Apply a small randomness factor to break ties (+/- 5 points)
       // Make sure it can't make the score negative
       const randomFactor = (Math.random() * 10 - 5);
       score += randomFactor;
-      
+
       // Ensure score is at least 0 before capping at 100
       score = Math.max(0, score);
-      
+
       // Cap score at 100
-      return Math.min(Math.round(score), 100);
+      const finalScore = Math.min(Math.round(score), 100);
+
+      // Log score breakdown for debugging
+      this.logger.debug(`Score for ${matchUser._id}: base=${baseScore}, dateType=+${dateTypeScore}, appearance=+${appearanceScore}, interest=+${interestScoreValue}, random=${randomFactor.toFixed(2)}, final=${finalScore}`);
+
+      return finalScore;
     } catch (error) {
       this.logger.error(`Error calculating blind date score: ${error.message}`, {
         userId: user._id,
@@ -317,7 +388,7 @@ export class BlindDateService {
       // Ensure we return a non-negative score
       return Math.max(0, baseScore);
     }
-}
+  }
 
   /**
    * Extract venue type preferences from onboarding responses
@@ -326,7 +397,7 @@ export class BlindDateService {
     if (!onboardingResponses || !Array.isArray(onboardingResponses)) {
       return [];
     }
-    
+
     try {
       // Map onboarding responses to venue types
       const venueMap = {
@@ -337,13 +408,13 @@ export class BlindDateService {
         [DateType.Weekday]: BlindDateVenueType.RESTAURANT,
         [DateType.Weekend]: BlindDateVenueType.BAR,
       };
-      
+
       // Find venue-related responses
-      const venueResponses = onboardingResponses.filter(response => 
-        response.category === OnboardingQuestionCategory.DATE_TYPE 
+      const venueResponses = onboardingResponses.filter(response =>
+        response.category === OnboardingQuestionCategory.DATE_TYPE
         // || response.category ===  OnboardingQuestionCategory.LIFESTYLE
       );
-      
+
       return venueResponses
         .map(response => venueMap[response.answer])
         .filter(Boolean);
@@ -357,13 +428,13 @@ export class BlindDateService {
     if (!onboardingResponses || !Array.isArray(onboardingResponses)) {
       return [];
     }
-    
+
     try {
       // Find date type responses
-      const dateTypeResponses = onboardingResponses.filter(response => 
+      const dateTypeResponses = onboardingResponses.filter(response =>
         response.category === OnboardingQuestionCategory.DATE_TYPE
       );
-      
+
       return dateTypeResponses.map(response => response.answer).filter(Boolean);
     } catch (error) {
       this.logger.error(`Error extracting date type preferences: ${error.message}`);
@@ -376,10 +447,10 @@ export class BlindDateService {
     try {
       if (preferences.agePreferenceType) {
         const requesterAge = Math.floor(
-          (new Date().getTime() - new Date(user.dob).getTime()) / 
+          (new Date().getTime() - new Date(user.dob).getTime()) /
           (365.25 * 24 * 60 * 60 * 1000)
         );
-        
+
         switch (preferences.agePreferenceType) {
           case AgePreferenceType.AGE_MATE:
             // Around the same age (±2 years)
@@ -389,7 +460,7 @@ export class BlindDateService {
                 $lte: new Date(new Date().setFullYear(new Date().getFullYear() - (requesterAge - 2)))
               }
             };
-          
+
           case AgePreferenceType.YOUNGER:
             // 3-8 years younger than requester
             return {
@@ -398,7 +469,7 @@ export class BlindDateService {
                 $lte: new Date(new Date().setFullYear(new Date().getFullYear() - (requesterAge - 8)))
               }
             };
-          
+
           case AgePreferenceType.OLDER:
             // 3-8 years older than requester
             return {
@@ -407,7 +478,7 @@ export class BlindDateService {
                 $lte: new Date(new Date().setFullYear(new Date().getFullYear() - (requesterAge + 3)))
               }
             };
-          
+
           case AgePreferenceType.SLIGHT_DIFFERENCE:
             // Slight age difference (±5 years)
             return {
@@ -416,7 +487,7 @@ export class BlindDateService {
                 $lte: new Date(new Date().setFullYear(new Date().getFullYear() - (requesterAge - 5)))
               }
             };
-          
+
           case AgePreferenceType.ANY:
             // Age is just a number (18+ only)
             return {
@@ -434,7 +505,7 @@ export class BlindDateService {
           }
         };
       }
-      
+
       // Default to 18+ if no preference specified
       return {
         dob: {
@@ -451,18 +522,18 @@ export class BlindDateService {
     if (!preferences.physicalAppearances || preferences.physicalAppearances.length === 0) {
       return {};
     }
-    
+
     try {
       // Get physical appearance IDs
-       const validPhysicalAppearances = await this.physicalAppearanceRepository.find({
+      const validPhysicalAppearances = await this.physicalAppearanceRepository.find({
         _id: { $in: preferences.physicalAppearances },
         isActive: true,
       });
-      
+
       if (validPhysicalAppearances.length === 0) {
         return {};
       }
-      
+
       return {
         physicalAppearance: { $in: validPhysicalAppearances.map(i => i._id) }
       };
@@ -471,7 +542,7 @@ export class BlindDateService {
       return {};
     }
   }
-  
+
   /**
    * User selects a match from blind date suggestions
    */
@@ -487,7 +558,7 @@ export class BlindDateService {
       const blindDateRequest = await this.blindDateRequestRepository.findOne({
         _id: _requestId, requesterId: user._id, selectedMatchId: { $ne: matchUserId }
       });
-      
+
       if (!blindDateRequest) {
         throw new NotFoundException('Blind date request not found');
       }
@@ -496,16 +567,16 @@ export class BlindDateService {
       if (!allowedStatuses.includes(blindDateRequest.status)) {
         throw new BadRequestException('Cannot select match at current status');
       }
-      
+
       // Find the suggested match
       const selectedMatch = blindDateRequest.suggestedMatches.find(
         match => match.userId.toString() === selectDto.matchUserId
       );
-      
+
       if (!selectedMatch) {
         throw new BadRequestException('Selected match is not in suggested matches');
       }
-      
+
       // Update the blind date request
       let result = null;
       result = await this.blindDateRequestRepository.findOneAndUpdate({ _id: _requestId }, {
@@ -514,10 +585,10 @@ export class BlindDateService {
         selectedMatchScore: selectedMatch.score,
         matchSelectedAt: new Date()
       });
-      
+
       // Notify the selected user      
       if (selectedMatch) {
-         const notification: INotification = {
+        const notification: INotification = {
           userId: selectDto.matchUserId.toString(),
           title: 'Blind Date Request',
           content: `${user.firstName} has requested a blind date with you!`,
@@ -531,7 +602,7 @@ export class BlindDateService {
         await this.notificationService.createNotification(notification);
         await this.notificationHelper.sendBlindDateNotification(notification);
       }
-      
+
       return result;
     } catch (error) {
       ExceptionHelper.handleException(error);
@@ -553,26 +624,26 @@ export class BlindDateService {
         selectedMatchId: user._id,
         status: BlindDateStatus.MATCH_SELECTED
       });
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date request not found or not in the right state');
       }
-      
+
       if (!accept) {
         // Recipient rejected the request
         // Add to rejected matches
         const updatedRejectedMatches = [
-          ...(blindDate.rejectedMatches || []), 
+          ...(blindDate.rejectedMatches || []),
           blindDate.selectedMatchId
         ];
-        
+
         // Update blind date
         await this.blindDateRequestRepository.updateOne({ _id: _blindDate }, {
           selectedMatchId: null,
           rejectedMatches: updatedRejectedMatches,
           status: BlindDateStatus.MATCH_DECLINED
         });
-        
+
         // Notify requester
         const notification: INotification = {
           userId: user._id.toString(),
@@ -582,13 +653,13 @@ export class BlindDateService {
           entityId: blindDateId
         };
         await this.notificationService.createNotification(notification);
-        
+
         // Find new suggested matches that exclude rejected ones
         const newSuggestedMatches = await this.findSuggestedMatchesExcluding(
-          user, 
+          user,
           updatedRejectedMatches.map(id => id.toString())
         );
-        
+
         if (newSuggestedMatches.length === 0) {
           // No more matches available, request admin help
           await blindDate.updateOne({
@@ -604,8 +675,8 @@ export class BlindDateService {
             entityId: blindDateId
           };
           await this.notificationService.createNotification(notification);
-        
-          
+
+
           // TODO: Notify admins
           // const adminNotification: INotification = {
           //   userId: blindDate.requesterId.toString(),
@@ -626,9 +697,9 @@ export class BlindDateService {
             suggestedMatches: newSuggestedMatches.map(m => m.userId),
             status: BlindDateStatus.MATCHES_SUGGESTED
           });
-          
+
           // Notify requester
-           const notification: INotification = {
+          const notification: INotification = {
             userId: blindDate.requesterId.toString(),
             title: 'New Blind Date Matches Available',
             content: `Your blind date request was declined, but we found new matches for you!`,
@@ -636,7 +707,7 @@ export class BlindDateService {
             entityId: blindDateId
           };
           await this.notificationService.createNotification(notification);
-          
+
           return {
             status: BlindDateStatus.MATCHES_SUGGESTED,
             message: 'Request declined. New matches have been suggested.',
@@ -646,9 +717,9 @@ export class BlindDateService {
       } else {
         // Recipient accepted the request
         await blindDate.updateOne({
-          status: BlindDateStatus.DETAILS_PROVIDED 
+          status: BlindDateStatus.DETAILS_PROVIDED
         });
-        
+
         // Notify requester
         const notification: INotification = {
           userId: blindDate.requesterId.toString(),
@@ -658,7 +729,7 @@ export class BlindDateService {
           entityId: blindDateId
         };
         await this.notificationService.createNotification(notification);
-        
+
         return {
           status: BlindDateStatus.DETAILS_PROVIDED,
           message: 'Request accepted. Please provide date details.'
@@ -683,30 +754,31 @@ export class BlindDateService {
         selectedMatchId: user._id,
         status: BlindDateStatus.MATCH_SELECTED
       });
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date request not found or not in the right state');
       }
-      
+
       if (!accept) {
         // Recipient rejected the request
         // Add to rejected matches
         const updatedRejectedMatches = [
-          ...(blindDate.rejectedMatches || []), 
+          ...(blindDate.rejectedMatches || []),
           user._id
         ];
-        
+
         // Update blind date
-        await this.blindDateRequestRepository.updateOne({ 
-          _id: _blindDate, "suggestedMatches.userId": user._id }, {
-            $set: { 
-              status: BlindDateStatus.MATCH_DECLINED,
-              "suggestedMatches.$.status": MatchStatus.DECLINED,
-              selectedMatchId: null,
-              rejectedMatches: updatedRejectedMatches,
-            }
+        await this.blindDateRequestRepository.updateOne({
+          _id: _blindDate, "suggestedMatches.userId": user._id
+        }, {
+          $set: {
+            status: BlindDateStatus.MATCH_DECLINED,
+            "suggestedMatches.$.status": MatchStatus.DECLINED,
+            selectedMatchId: null,
+            rejectedMatches: updatedRejectedMatches,
+          }
         });
-        
+
         // Notify requester
         const notification: INotification = {
           userId: user._id.toString(),
@@ -717,14 +789,14 @@ export class BlindDateService {
         };
         await this.notificationService.createNotification(notification);
       } else {
-        await this.blindDateRequestRepository.updateOne({ 
+        await this.blindDateRequestRepository.updateOne({
           _id: _blindDate,
           "suggestedMatches.userId": user._id
         }, {
-            $set: { 
-              status: BlindDateStatus.CONFIRMED,
-              "suggestedMatches.$.status": MatchStatus.MATCHED
-            }
+          $set: {
+            status: BlindDateStatus.CONFIRMED,
+            "suggestedMatches.$.status": MatchStatus.MATCHED
+          }
         });
 
         // Notify requester
@@ -759,7 +831,7 @@ export class BlindDateService {
         requesterId: _userId,
         selectedMatchId: user._id,
       });
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind Date request not found');
       }
@@ -775,22 +847,22 @@ export class BlindDateService {
    * Find suggested matches excluding specified user IDs
    */
   private async findSuggestedMatchesExcluding(
-    user: UserDocument, 
+    user: UserDocument,
     excludeUserIds: string[]
   ) {
     try {
       // Similar to findSuggestedMatches but with exclusions
       const matches = await this.blindDateRequestRepository.findPotentialMatchesForUser(
-        user._id.toString(), 
+        user._id.toString(),
         {
           limit: 10,
           excludeUserIds
         }
       );
-      
+
       // Process matches to ensure they match criteria
       // (Similar filtering as in findSuggestedMatches)
-      
+
       // Return top 5 matches
       return matches.slice(0, 5);
     } catch (error) {
@@ -814,19 +886,19 @@ export class BlindDateService {
         selectedMatchId: user._id,
         status: BlindDateStatus.PLANNING
       });
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date request not found or not in the right state');
       }
-      
+
       // Validate proposed date
       const proposedDate = new Date(detailsDto.proposedDate);
       const now = new Date();
-      
+
       if (proposedDate <= now) {
         throw new BadRequestException('Proposed date must be in the future');
       }
-      
+
       // Update blind date with details
       await this.blindDateRequestRepository.updateOne(
         { _id: convertToObjectId(blindDateId) }, {
@@ -839,7 +911,7 @@ export class BlindDateService {
         },
         status: BlindDateStatus.DETAILS_PROVIDED
       });
-      
+
       // Notify requester
       const notification: INotification = {
         userId: blindDate.requesterId.toString(),
@@ -881,11 +953,11 @@ export class BlindDateService {
         status: BlindDateStatus.DETAILS_PROVIDED
       };
       const blindDate = await this.blindDateRequestRepository.findOne(filter);
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date request not found or not in the right state');
       }
-      
+
       if (!confirm) {
         // Requester rejected the date details
         // Reset status to request date details again
@@ -902,7 +974,7 @@ export class BlindDateService {
           entityId: blindDateId
         };
         await this.notificationService.createNotification(notification);
-        
+
         return {
           status: BlindDateStatus.PLANNING,
           message: 'Date details rejected. Recipient will be asked to provide new details.'
@@ -934,7 +1006,7 @@ export class BlindDateService {
 
         // TODO: Schedule reminder
         // this.scheduleBlindDateReminder(blindDate as BlindDateRequestDocument);
-        
+
         return {
           status: BlindDateStatus.CONFIRMED,
           message: 'Blind date confirmed. Details have been sent to both parties.'
@@ -953,7 +1025,7 @@ export class BlindDateService {
     try {
       const requester = await this.usersRepository.findById(blindDate.requesterId.toString());
       const recipient = await this.usersRepository.findById(blindDate.selectedMatchId.toString());
-      
+
       // Format date
       const dateFormatted = new Date(blindDate.proposedDate).toLocaleString('en-US', {
         weekday: 'long',
@@ -963,7 +1035,7 @@ export class BlindDateService {
         hour: '2-digit',
         minute: '2-digit'
       });
-      
+
       // Send email to requester
       const payload: IBlindDateConfirmationEmail = {
         email: requester.email,
@@ -975,7 +1047,7 @@ export class BlindDateService {
       };
       await this.emailService.sendBlindDateConfirmationEmail(payload);
 
-       const recepientPayload: IBlindDateConfirmationEmail = {
+      const recepientPayload: IBlindDateConfirmationEmail = {
         email: recipient.email,
         name: recipient.firstName,
         partnerName: requester.firstName,
@@ -986,7 +1058,7 @@ export class BlindDateService {
 
       // Send email to recipient
       await this.emailService.sendBlindDateConfirmationEmail(recepientPayload);
-        
+
     } catch (error) {
       this.logger.error(`Error sending confirmation emails: ${error.message}`);
     }
@@ -1001,16 +1073,16 @@ export class BlindDateService {
       // Calculate reminder time (24 hours before date)
       const dateTime = new Date(blindDate.proposedDate);
       const reminderTime = new Date(dateTime.getTime() - 24 * 60 * 60 * 1000);
-      
+
       // Schedule task (implementation will depend on your task scheduler)
       // This could use agenda, bull, or a custom scheduler
       // Here's a simple setTimeout implementation
       const now = new Date();
       const timeUntilReminder = reminderTime.getTime() - now.getTime();
-      
+
       if (timeUntilReminder > 0) {
         setTimeout(() => {
-          this.sendBlindDateReminders(blindDate._id.toString());  
+          this.sendBlindDateReminders(blindDate._id.toString());
         }, timeUntilReminder);
       }
     } catch (error) {
@@ -1030,10 +1102,10 @@ export class BlindDateService {
       if (!blindDate || blindDate.status !== BlindDateStatus.CONFIRMED) {
         return; // Date was cancelled or changed
       }
-      
+
       const requester = await this.usersRepository.findById(blindDate.requesterId.toString());
       const recipient = await this.usersRepository.findById(blindDate.selectedMatchId.toString());
-      
+
       // Format date
       const dateFormatted = new Date(blindDate.proposedDate).toLocaleString('en-US', {
         weekday: 'long',
@@ -1045,34 +1117,34 @@ export class BlindDateService {
       });
 
       const venue = `${blindDate.venue.location} (${blindDate.venue.location})`;
-      
+
       // Send notifications
       const notification: INotification = {
-          userId: requester._id.toString(),
-          title: 'Blind Date Reminder',
-          content: `Don't forget your blind date with ${recipient.firstName} tomorrow at ${venue}!`,
-          type: NotificationType.BLIND_DATE_REMINDER,
-          entityId: blindDateId,
-          metadata: {
-            blindDateId: blindDate._id,
-            date: blindDate.proposedDate,
-            venue: venue
-          }
+        userId: requester._id.toString(),
+        title: 'Blind Date Reminder',
+        content: `Don't forget your blind date with ${recipient.firstName} tomorrow at ${venue}!`,
+        type: NotificationType.BLIND_DATE_REMINDER,
+        entityId: blindDateId,
+        metadata: {
+          blindDateId: blindDate._id,
+          date: blindDate.proposedDate,
+          venue: venue
+        }
       };
       await this.notificationService.createNotification(notification);
       await this.notificationHelper.sendBlindDateNotification(notification);
 
-       const recipientNotification: INotification = {
-          userId: recipient._id.toString(),
-          title: 'Blind Date Reminder',
-          content: `Don't forget your blind date with ${requester.firstName} tomorrow at ${venue}!`,
-          type: NotificationType.BLIND_DATE_REMINDER,
-          entityId: blindDateId,
-          metadata: {
-            blindDateId: blindDate._id,
-            date: blindDate.proposedDate,
-            venue: venue
-          }
+      const recipientNotification: INotification = {
+        userId: recipient._id.toString(),
+        title: 'Blind Date Reminder',
+        content: `Don't forget your blind date with ${requester.firstName} tomorrow at ${venue}!`,
+        type: NotificationType.BLIND_DATE_REMINDER,
+        entityId: blindDateId,
+        metadata: {
+          blindDateId: blindDate._id,
+          date: blindDate.proposedDate,
+          venue: venue
+        }
       };
       await this.notificationService.createNotification(recipientNotification);
       await this.notificationHelper.sendBlindDateNotification(recipientNotification);
@@ -1102,15 +1174,15 @@ export class BlindDateService {
       await this.blindDateRequestRepository.updateOne({ _id: convertToObjectId(blindDateId) }, {
         reminderSentAt: new Date()
       });
-      
+
       // Schedule post-date feedback request
       // TODO: Implement feedback request scheduling
       // const dateTime = new Date(blindDate.proposedDate);
       // const feedbackTime = new Date(dateTime.getTime() + 3 * 60 * 60 * 1000); // 3 hours after date
-      
+
       // const now = new Date();
       // const timeUntilFeedback = feedbackTime.getTime() - now.getTime();
-      
+
       // if (timeUntilFeedback > 0) {
       //   setTimeout(() => {
       //     this.requestBlindDateFeedback(blindDate._id.toString());
@@ -1141,7 +1213,7 @@ export class BlindDateService {
       await this.blindDateRequestRepository.updateOne(filter, {
         status: BlindDateStatus.COMPLETED
       });
-      
+
       // Send feedback requests
       const notification: INotification = {
         userId: blindDate.requesterId.toString(),
@@ -1179,27 +1251,27 @@ export class BlindDateService {
         status: BlindDateStatus.COMPLETED
       };
       const blindDate = await this.blindDateRequestRepository.findOne(filter);
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date not found or not in the right state');
       }
-      
+
       // Determine if user is requester or recipient
       const isRequester = blindDate.requesterId.equals(user._id);
-      
+
       // Update the appropriate feedback field
       if (isRequester) {
-        await this.blindDateRequestRepository.updateOne(filter,{
+        await this.blindDateRequestRepository.updateOne(filter, {
           requesterRating: feedbackDto.rating,
           requesterFeedback: feedbackDto.feedback
         });
       } else {
-        await this.blindDateRequestRepository.updateOne(filter,{
+        await this.blindDateRequestRepository.updateOne(filter, {
           recipientRating: feedbackDto.rating,
           recipientFeedback: feedbackDto.feedback
         });
       }
-      
+
       return {
         status: 'success',
         message: 'Thank you for your feedback!'
@@ -1224,7 +1296,7 @@ export class BlindDateService {
           { requesterId: user._id },
           { selectedMatchId: user._id }
         ],
-        status: { 
+        status: {
           $in: [
             BlindDateStatus.MATCH_SELECTED,
             BlindDateStatus.DETAILS_PROVIDED,
@@ -1234,23 +1306,23 @@ export class BlindDateService {
         }
       }
       const blindDate = await this.blindDateRequestRepository.findOne(filter);
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date not found or cannot be cancelled');
       }
-      
+
       // Update status to cancelled
       await this.blindDateRequestRepository.updateOne(filter, {
         status: BlindDateStatus.CANCELLED
       });
-      
+
       // Determine other party to notify
       const isRequester = blindDate.requesterId.equals(user._id);
       const otherPartyId = isRequester ? blindDate.selectedMatchId : blindDate.requesterId;
-      
+
       // Get other user info
       const otherUser = await this.usersRepository.findById(otherPartyId.toString());
-      
+
       // Notify other party
       const notification: INotification = {
         userId: blindDate.requesterId.toString(),
@@ -1260,7 +1332,7 @@ export class BlindDateService {
         entityId: blindDateId
       };
       await this.notificationService.createNotification(notification);
-      
+
       // Send email notification
       const emailPayload: IBlindDateCancelledEmail = {
         email: otherUser.email,
@@ -1268,7 +1340,7 @@ export class BlindDateService {
         partnerName: user.firstName
       }
       await this.emailService.sendBlindDateCancelledEmail(emailPayload);
-      
+
       return {
         status: 'success',
         message: 'Blind date cancelled successfully'
@@ -1293,18 +1365,18 @@ export class BlindDateService {
         status: BlindDateStatus.NEEDS_REVIEW
       }
       const blindDate = await this.blindDateRequestRepository.findOne(filter);
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date request not found or not in review state');
       }
-      
+
       // Update blind date with admin-assigned match
-     await this.blindDateRequestRepository.updateOne(filter, {
+      await this.blindDateRequestRepository.updateOne(filter, {
         selectedMatchId: new Types.ObjectId(matchUserId),
         status: BlindDateStatus.MATCH_SELECTED,
         adminAssignedBy: adminUser._id
       });
-      
+
       // Get users for notifications
       const requester = await this.usersRepository.findById(blindDate.requesterId.toString());
 
@@ -1317,9 +1389,9 @@ export class BlindDateService {
         entityId: blindDateId
       };
       await this.notificationService.createNotification(notification);
-      
+
       // Notify recipient
-       const recipientNotification: INotification = {
+      const recipientNotification: INotification = {
         userId: matchUserId,
         title: 'New Blind Date Request',
         content: `${requester.firstName} has requested a blind date with you!`,
@@ -1360,7 +1432,7 @@ export class BlindDateService {
   ) {
     try {
       const blindDate = await this.blindDateRequestRepository.getBlindDateDetails(blindDateId, user);
-      
+
       if (!blindDate) {
         throw new NotFoundException('Blind date not found');
       }
@@ -1369,7 +1441,7 @@ export class BlindDateService {
 
       // Add user role context
       // const isRequester = blindDate.requesterId._id.toString() === user._id.toString();
-      
+
       // return {
       //   ...blindDate,
       //   userRole: isRequester ? 'requester' : 'recipient',
@@ -1395,14 +1467,14 @@ export class BlindDateService {
       }
 
       await this.blindDateRequestRepository.updateOne(
-      { 
-        _id: convertToObjectId(blindDateId),
-        "suggestedMatches.userId": convertToObjectId(matchUserId)
-      },
-      { 
-        $set: { "suggestedMatches.$.viewed": true }
-      }
-    );
+        {
+          _id: convertToObjectId(blindDateId),
+          "suggestedMatches.userId": convertToObjectId(matchUserId)
+        },
+        {
+          $set: { "suggestedMatches.$.viewed": true }
+        }
+      );
     } catch (error) {
       this.logger.error(`Failed to get blind date details: ${error.message}`);
       ExceptionHelper.handleException(error);

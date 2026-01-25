@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { PushNotificationService } from './push-notification.service';
 import { NOTIFICATION_TYPES } from './notification-types.constants';
@@ -7,10 +7,12 @@ import { INotification } from './interfaces';
 
 @Injectable()
 export class NotificationHelper {
+  private readonly logger = new Logger(NotificationHelper.name);
+
   constructor(
     private readonly pushNotificationService: PushNotificationService,
     private readonly usersRepository: UsersRepository,
-  ) {}
+  ) { }
 
   async sendNewMatchNotification(userId: string | Types.ObjectId, matchUserName: string) {
     const user = await this.usersRepository.findById(userId.toString());
@@ -55,17 +57,21 @@ export class NotificationHelper {
   }
 
   async sendBlindDateNotification(notification: INotification) {
-    const user = await this.usersRepository.findById(notification.userId.toString());
-    if (!user?.pushToken) return;
+    try {
+      const user = await this.usersRepository.findById(notification.userId.toString());
+      if (!user?.pushToken) return;
 
-    await this.pushNotificationService.sendPushNotificationWithPreference({
-      userId: notification.userId,
-      notificationType: NOTIFICATION_TYPES.BLIND_DATE,
-      pushToken: user.pushToken,
-      title: notification.title,
-      message: notification.content,
-      data: { type: 'blind_date', ...notification?.metadata }
-    });
+      await this.pushNotificationService.sendPushNotificationWithPreference({
+        userId: notification.userId,
+        notificationType: NOTIFICATION_TYPES.BLIND_DATE,
+        pushToken: user.pushToken,
+        title: notification.title,
+        message: notification.content,
+        data: { type: 'blind_date', ...notification?.metadata }
+      });
+    } catch (error) {
+      this.logger.error(`Failed to send notification: ${error.message}`);
+    }
   }
 
   async sendNewLikeNotification(userId: string | Types.ObjectId, likerName: string) {
