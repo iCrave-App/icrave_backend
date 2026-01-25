@@ -22,7 +22,18 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     super(userMatchModel);
   }
 
-  async findMatchess(userDoc: UserDocument, options: FindMatchesDto, 
+  /**
+   * Check if a user has any pre-calculated UserMatch records
+   */
+  async hasMatchesForUser(userId: string): Promise<boolean> {
+    const count = await this.model.countDocuments({
+      userId: convertToObjectId(userId),
+      matchScore: { $gt: 0 }
+    });
+    return count > 0;
+  }
+
+  async findMatchess(userDoc: UserDocument, options: FindMatchesDto,
     blockedUsers: string[] = [], interactedUsers: string[] = []) {
     try {
       const pagination = getPaginationData(options);
@@ -34,13 +45,13 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
 
       const maxDateOfBirth = new Date();
       maxDateOfBirth.setFullYear(maxDateOfBirth.getFullYear() - minAge);
-      
+
       const minDateOfBirth = new Date();
       minDateOfBirth.setFullYear(minDateOfBirth.getFullYear() - maxAge);
 
       const query = await this.model.aggregate([
-        { 
-          $match: { 
+        {
+          $match: {
             userId: userDoc._id,
             matchScore: { $gt: 0 },
             matchUserId: {
@@ -60,7 +71,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         {
           $match: {
             'matchProfile.hasCompletedProfile': true,
-            'matchProfile.dob': { 
+            'matchProfile.dob': {
               $gt: minDateOfBirth,
               $lt: maxDateOfBirth
             },
@@ -147,22 +158,22 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         minAge = 18,
         maxAge = 100,
       } = options;
-  
+
       const maxDateOfBirth = new Date();
       maxDateOfBirth.setFullYear(maxDateOfBirth.getFullYear() - minAge);
-      
+
       const minDateOfBirth = new Date();
       minDateOfBirth.setFullYear(minDateOfBirth.getFullYear() - maxAge);
-  
+
       const blockedAndInteractedIds = [
-        ...blockedUsers, 
+        ...blockedUsers,
         ...interactedUsers,
         userDoc._id.toString()
       ].map(id => convertToObjectId(id.toString()));
-  
+
       const userLongitude = userDoc.location.coordinates[0];
       const userLatitude = userDoc.location.coordinates[1];
-  
+
       const query = [
         {
           $match: {
@@ -294,7 +305,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         },
         { $sort: { finalScore: -1 } }
       ];
-  
+
       return await this.aggregateWithPagination(query as any, pagination);
     } catch (error) {
       this.logger.error('Error in findMatches', error);
@@ -308,6 +319,26 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     blockedUsers: string[] = [],
   ) {
     try {
+      this.logger.log(`=== findMatches DEBUG START ===`);
+      this.logger.log(`User ID: ${userDoc._id}`);
+      this.logger.log(`User location: ${JSON.stringify(userDoc.location)}`);
+      this.logger.log(`Options: ${JSON.stringify(options)}`);
+      this.logger.log(`Blocked users count: ${blockedUsers.length}`);
+
+      // DEBUG: Check if any UserMatch records exist for this user
+      const totalUserMatches = await this.model.countDocuments({ userId: userDoc._id });
+      this.logger.log(`Total UserMatch records for this user: ${totalUserMatches}`);
+
+      const userMatchesWithScore = await this.model.countDocuments({
+        userId: userDoc._id,
+        matchScore: { $gt: 0 }
+      });
+      this.logger.log(`UserMatch records with matchScore > 0: ${userMatchesWithScore}`);
+
+      // DEBUG: Get a sample of UserMatch records for this user
+      const sampleMatches = await this.model.find({ userId: userDoc._id }).limit(5).lean();
+      this.logger.log(`Sample UserMatch records: ${JSON.stringify(sampleMatches)}`);
+
       const pagination = getPaginationData(options);
       const {
         maxDistance = 100000, // in kilometers
@@ -315,30 +346,36 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         maxAge = 100,
         matchType = MatchType.POTENTIAL // Default to potential matches
       } = options;
-  
+
+      this.logger.log(`Parsed options - maxDistance: ${maxDistance}, minAge: ${minAge}, maxAge: ${maxAge}, matchType: ${matchType}`);
+
       const maxDateOfBirth = new Date();
       maxDateOfBirth.setFullYear(maxDateOfBirth.getFullYear() - minAge);
-  
+
       const minDateOfBirth = new Date();
       minDateOfBirth.setFullYear(minDateOfBirth.getFullYear() - maxAge);
-  
+
+      this.logger.log(`Date range - minDob: ${minDateOfBirth.toISOString()}, maxDob: ${maxDateOfBirth.toISOString()}`);
+
       // Users to exclude (always include self)
-      const blockedIds = [...blockedUsers, userDoc._id.toString()].map(id => 
+      const blockedIds = [...blockedUsers, userDoc._id.toString()].map(id =>
         convertToObjectId(id.toString())
       );
-      
-  
+      this.logger.log(`Blocked IDs count: ${blockedIds.length}`);
+
+
       const userLongitude = userDoc.location.coordinates[0];
       const userLatitude = userDoc.location.coordinates[1];
-  
+      this.logger.log(`User coordinates - lat: ${userLatitude}, lng: ${userLongitude}`);
+
       // Determine which IDs to include based on matchType
       let includeIds = [];
       let excludeIds = blockedIds;
-  
+
       if (matchType === MatchType.MATCH) {
         // Get matched users (users who have mutually matched with current user)
         this.logger.log(`Fetching matched interactions for user: ${userDoc._id}`);
-        
+
         const matchedInteractions = await this.userInteractionRepository.find(
           {
             isMatch: true,
@@ -351,21 +388,21 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
 
         this.logger.log(`Found ${matchedInteractions.length} matched interactions`);
 
-        const matchedUserIds = matchedInteractions.map(interaction => 
-          interaction.fromUserId.toString() === userDoc._id.toString() 
-            ? interaction.toUserId.toString() 
+        const matchedUserIds = matchedInteractions.map(interaction =>
+          interaction.fromUserId.toString() === userDoc._id.toString()
+            ? interaction.toUserId.toString()
             : interaction.fromUserId.toString()
         );
-        
+
         this.logger.log(`Matched user IDs: ${JSON.stringify(matchedUserIds)}`);
-        
+
         // Only show matches
         includeIds = [...new Set(matchedUserIds.map(id => id.toString()))];
         includeIds = includeIds.map(id => convertToObjectId(id.toString()));
-        
+
         this.logger.log(`Final includeIds count: ${includeIds.length}`);
       } else if (matchType === MatchType.LIKE) {
-         // Get users who have liked the current user but haven't matched
+        // Get users who have liked the current user but haven't matched
         const likesReceived = await this.userInteractionRepository.findWithDistinct(
           {
             isMatch: false,
@@ -378,7 +415,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         // Only show users who liked you but you haven't interacted with yet
         includeIds = likesReceived.map(id => convertToObjectId(id.toString()));
       } else if (matchType === MatchType.FOR_YOU) {
-         // Get users the current user has interacted with and has not matched with (for excluding from potential matches)
+        // Get users the current user has interacted with and has not matched with (for excluding from potential matches)
         const interactionsFromUser = await this.userInteractionRepository.findWithDistinct(
           { fromUserId: userDoc._id, isMatch: false },
           'toUserId'
@@ -387,20 +424,23 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         includeIds = interactionsFromUser.map(id => convertToObjectId(id.toString()));
       } else {
         // For potential matches, exclude users you've already interacted with
+        this.logger.log(`Processing POTENTIAL matches - fetching interactions from user`);
         const interactionsFromUser = await this.userInteractionRepository.findWithDistinct(
           { fromUserId: userDoc._id },
           'toUserId'
         );
-        
+        this.logger.log(`User has ${interactionsFromUser.length} previous interactions to exclude`);
+
         excludeIds = [
-          ...blockedIds, 
+          ...blockedIds,
           ...interactionsFromUser.map(id => convertToObjectId(id.toString()))
         ];
+        this.logger.log(`Total excludeIds count: ${excludeIds.length}`);
       }
-  
+
       // Build the match condition
       let matchUserIdCondition = {};
-      
+
       if (matchType === MatchType.POTENTIAL) {
         // For potential matches, just exclude the list
         matchUserIdCondition = { matchUserId: { $nin: excludeIds } };
@@ -413,8 +453,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
           matchUserIdCondition = {
             $or: [
               { matchUserId: { $in: includeIds } },
-              { 
-                userId: { $in: includeIds },       
+              {
+                userId: { $in: includeIds },
                 matchUserId: userDoc._id
               }
             ]
@@ -424,9 +464,9 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         // For matches and likes, include only specific users
         matchUserIdCondition = { matchUserId: { $in: includeIds } };
       }
-  
+
       this.logger.log(`Query match condition: ${JSON.stringify({ userId: userDoc._id, matchScore: { $gt: 0 }, ...matchUserIdCondition })}`);
-      
+
       const query = [
         {
           $match: {
@@ -455,6 +495,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         },
         {
           $addFields: {
+            // Haversine distance formula with proper radian conversion
             distance: {
               $ceil: {
                 $multiply: [
@@ -462,52 +503,63 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
                   2,
                   {
                     $asin: {
-                      $sqrt: {
-                        $add: [
-                          {
-                            $multiply: [
+                      $min: [
+                        1, // Clamp to 1 to avoid floating point errors
+                        {
+                          $sqrt: {
+                            $add: [
                               {
-                                $sin: {
-                                  $divide: [
-                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
-                                    2
-                                  ]
-                                }
+                                // sin²((lat2-lat1)/2)
+                                $pow: [
+                                  {
+                                    $sin: {
+                                      $divide: [
+                                        {
+                                          $degreesToRadians: {
+                                            $subtract: [
+                                              { $arrayElemAt: ["$matchProfile.location.coordinates", 1] },
+                                              userLatitude
+                                            ]
+                                          }
+                                        },
+                                        2
+                                      ]
+                                    }
+                                  },
+                                  2
+                                ]
                               },
                               {
-                                $sin: {
-                                  $divide: [
-                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 1] }, userLatitude] },
-                                    2
-                                  ]
-                                }
-                              }
-                            ]
-                          },
-                          {
-                            $multiply: [
-                              { $cos: { $degreesToRadians: userLatitude } },
-                              { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
-                              {
-                                $sin: {
-                                  $divide: [
-                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
-                                    2
-                                  ]
-                                }
-                              },
-                              {
-                                $sin: {
-                                  $divide: [
-                                    { $subtract: [{ $arrayElemAt: ["$matchProfile.location.coordinates", 0] }, userLongitude] },
-                                    2
-                                  ]
-                                }
+                                // cos(lat1) * cos(lat2) * sin²((lon2-lon1)/2)
+                                $multiply: [
+                                  { $cos: { $degreesToRadians: userLatitude } },
+                                  { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
+                                  {
+                                    $pow: [
+                                      {
+                                        $sin: {
+                                          $divide: [
+                                            {
+                                              $degreesToRadians: {
+                                                $subtract: [
+                                                  { $arrayElemAt: ["$matchProfile.location.coordinates", 0] },
+                                                  userLongitude
+                                                ]
+                                              }
+                                            },
+                                            2
+                                          ]
+                                        }
+                                      },
+                                      2
+                                    ]
+                                  }
+                                ]
                               }
                             ]
                           }
-                        ]
-                      }
+                        }
+                      ]
                     }
                   }
                 ]
@@ -561,14 +613,29 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         },
         { $sort: { finalScore: -1 } }
       ];
-  
-      return await this.aggregateWithPagination(query as any, pagination);
+
+      this.logger.log(`=== Running aggregation pipeline ===`);
+
+      // DEBUG: Run a simpler query first to check the first stage
+      const firstStageCount = await this.model.countDocuments({
+        userId: userDoc._id,
+        matchScore: { $gt: 0 },
+        ...matchUserIdCondition
+      });
+      this.logger.log(`First stage match count (before $lookup): ${firstStageCount}`);
+
+      const result = await this.aggregateWithPagination(query as any, pagination);
+      this.logger.log(`Aggregation result metadata: ${JSON.stringify(result.metadata)}`);
+      this.logger.log(`Aggregation result data count: ${result.data?.length || 0}`);
+      this.logger.log(`=== findMatches DEBUG END ===`);
+
+      return result;
     } catch (error) {
       this.logger.error('Error in findMatches', error);
       throw new BadRequestException(error.message);
     }
   }
-  
+
   async bulkWrite(operations: any[]) {
     try {
       return this.model.bulkWrite(operations, { ordered: false }) as any;
@@ -577,12 +644,12 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     }
   }
 
-  async findPotentialMatchesForUser(userId: string, minMatchScore: number = 40,limit: number = 100) 
+  async findPotentialMatchesForUser(userId: string, minMatchScore: number = 40, limit: number = 100)
     : Promise<Array<{ matchUserId: string; matchScore: number }>> {
     try {
       // Convert string ID to ObjectId
       const userObjectId = convertToObjectId(userId);
-      
+
       // Query for matches where the specified user is the primary user
       const query = [
         {

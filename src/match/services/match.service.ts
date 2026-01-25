@@ -30,13 +30,13 @@ export class MatchService {
     private readonly onboardingQuestionRepository: OnboardingQuestionRepository,
     private readonly transactionHelperService: TransactionHelperService,
     private eventEmitter: EventEmitter2
-  ) {}
+  ) { }
 
   async findMatches(userDoc: UserDocument, options: FindMatchesDto) {
     try {
       const userId = userDoc._id.toString();
       this.logger.log(`findMatches called for user: ${userId}, matchType: ${options.matchType}`);
-  
+
       // Get blocked users (both directions)
       const blockedUsers = await this.userBlockRepository.findWithDistinct({
         $or: [
@@ -44,9 +44,18 @@ export class MatchService {
           { blockedUser: userId }
         ]
       }, 'blockedUser');
-  
+
       this.logger.log(`Blocked users: ${blockedUsers.length}`);
-  
+
+      // Check if user has any pre-calculated matches
+      const hasExistingMatches = await this.userMatchRepository.hasMatchesForUser(userId);
+
+      if (!hasExistingMatches) {
+        this.logger.log(`No existing UserMatch records for user ${userId}. Calculating matches on-demand...`);
+        await this.updateUserMatchScores(userId);
+        this.logger.log(`On-demand match calculation completed for user ${userId}`);
+      }
+
       const matches = await this.userMatchRepository.findMatches(userDoc, options, blockedUsers)
       this.logger.log(`findMatches result: ${JSON.stringify(matches.metadata)}`);
       return matches;
@@ -100,7 +109,7 @@ export class MatchService {
     const questions = await this.onboardingQuestionRepository.find({});
 
     for (const response1 of responses1) {
-      const response2 = responses2.find(r => 
+      const response2 = responses2.find(r =>
         r._id.toString() === response1._id.toString()
       );
 
@@ -125,11 +134,11 @@ export class MatchService {
     const dLat = (lat2 - lat1);
     const dLon = (location2.coordinates[0] - location1.coordinates[0]) * Math.PI / 180;
 
-    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-              Math.cos(lat1) * Math.cos(lat2) * 
-              Math.sin(dLon/2) * Math.sin(dLon/2);
-    
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1) * Math.cos(lat2) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
   }
 
@@ -138,10 +147,10 @@ export class MatchService {
   async updateAllMatchScores() {
     const batchSize = 100;
     let skip = 0;
-    
+
     while (true) {
       const users = await this.usersRepository
-        .findWithOptions({ hasCompletedProfile: true, location: { $ne: null } }, { skip, limit: batchSize});
+        .findWithOptions({ hasCompletedProfile: true, location: { $ne: null } }, { skip, limit: batchSize });
 
       if (users.length === 0) break;
 
@@ -152,7 +161,7 @@ export class MatchService {
     // Add cleanup of old interactions
     const oneMonthAgo = new Date();
     oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-    
+
     await this.userInteractionRepository.deleteMany({
       isMatch: false,
       createdAt: { $lt: oneMonthAgo }
@@ -161,10 +170,18 @@ export class MatchService {
 
   // Update match scores for a single user
   async updateUserMatchScores(userId: string) {
-    const user = await this.usersRepository.findById(userId.toString());
-    if (!user || !user.hasCompletedProfile) return;
+    this.logger.log(`updateUserMatchScores called for user: ${userId}`);
 
-    // Find potential matches within the maximum distance
+    const user = await this.usersRepository.findById(userId.toString());
+    if (!user || !user.hasCompletedProfile) {
+      this.logger.log(`User ${userId} not found or profile incomplete. Skipping.`);
+      return;
+    }
+
+    this.logger.log(`User gender: ${user.gender}, looking for: ${user.gender === Gender.MALE ? Gender.FEMALE : Gender.MALE}`);
+    this.logger.log(`User location: ${JSON.stringify(user.location)}`);
+
+    // Find potential matches within a large distance for initial matching
     const potentialMatches = await this.usersRepository.findWithOptions({
       _id: { $ne: userId },
       hasCompletedProfile: true,
@@ -172,10 +189,23 @@ export class MatchService {
       location: {
         $near: {
           $geometry: user.location,
-          $maxDistance: 100000 // 100km max for initial matching
+          $maxDistance: 10000000 // 10000km max for initial matching (practically worldwide)
         }
       }
     }, { limit: 500 });
+
+    this.logger.log(`Found ${potentialMatches.length} potential matches for user ${userId}`);
+
+    if (potentialMatches.length === 0) {
+      this.logger.log(`No potential matches found. Checking if there are any users with opposite gender...`);
+      const oppositeGenderCount = await this.usersRepository.countDocuments({
+        _id: { $ne: userId },
+        hasCompletedProfile: true,
+        gender: user.gender === Gender.MALE ? Gender.FEMALE : Gender.MALE
+      });
+      this.logger.log(`Users with opposite gender and completed profile: ${oppositeGenderCount}`);
+      return;
+    }
 
     const matchScores = await Promise.all(
       potentialMatches.map(async match => {
@@ -192,20 +222,24 @@ export class MatchService {
       })
     );
 
+    this.logger.log(`Calculated ${matchScores.length} match scores`);
+
     // Use bulk operations for better performance
     const bulkOps = matchScores.map(score => {
-     return {
-      updateOne: {
-        filter: { 
-          userId: score.userId,
-          matchUserId: score.matchUserId
-        },
-        update: { $set: score },
-        upsert: true
-      }}
+      return {
+        updateOne: {
+          filter: {
+            userId: score.userId,
+            matchUserId: score.matchUserId
+          },
+          update: { $set: score },
+          upsert: true
+        }
+      }
     });
-    
-    await this.userMatchRepository.bulkWrite(bulkOps);
+
+    const bulkResult = await this.userMatchRepository.bulkWrite(bulkOps);
+    this.logger.log(`Bulk write result: ${JSON.stringify({ upserted: bulkResult.upsertedCount, modified: bulkResult.modifiedCount })}`);
   }
 
   private calculateDistanceScore(user1: UserDocument, user2: UserDocument) {
@@ -215,7 +249,7 @@ export class MatchService {
   }
 
   private calculateInterestScore(user1: UserDocument, user2: UserDocument) {
-    const commonInterests = user1.interests.filter(interest => 
+    const commonInterests = user1.interests.filter(interest =>
       user2.interests.includes(interest)
     );
     const interestScore = (commonInterests.length / Math.max(user1.interests.length, 1)) * 30;
@@ -257,12 +291,12 @@ export class MatchService {
     try {
       const { interactionType } = payload;
       // Check for blocks
-      const targetUserId  = convertToObjectId(payload.targetUserId);
+      const targetUserId = convertToObjectId(payload.targetUserId);
 
       const isBlocked = await this.userBlockRepository.findDoc({
         $or: [
           { blockedBy: user._id, blockedUser: targetUserId },
-          { blockedBy: targetUserId, blockedUser:  user._id }
+          { blockedBy: targetUserId, blockedUser: user._id }
         ]
       });
       if (isBlocked) throw new Error('Cannot interact with blocked user');
@@ -271,15 +305,15 @@ export class MatchService {
         fromUserId: user._id,
         toUserId: targetUserId
       });
-      
+
       if (!existingInteraction) {
-          // Create interaction
+        // Create interaction
         const interaction = await this.userInteractionRepository.create({
           fromUserId: user._id,
           toUserId: targetUserId,
           interactionType
         });
-      }     
+      }
 
       // Check for mutual like
       if (interactionType === 'like' || interactionType === 'superlike') {
@@ -290,22 +324,22 @@ export class MatchService {
         });
 
         if (mutualInteraction) {
-            await this.userInteractionRepository.updateMany(
-              {
-                $or: [
-                  { fromUserId: user._id, toUserId: targetUserId },
-                  { fromUserId: targetUserId, toUserId: user._id }
-                ]
-              },
-              {
-                isMatch: true,
-                matchedAt: new Date()
-              }
-            );
+          await this.userInteractionRepository.updateMany(
+            {
+              $or: [
+                { fromUserId: user._id, toUserId: targetUserId },
+                { fromUserId: targetUserId, toUserId: user._id }
+              ]
+            },
+            {
+              isMatch: true,
+              matchedAt: new Date()
+            }
+          );
 
-            const token = await this.usersService.generateRtmToken(user);
+          const token = await this.usersService.generateRtmToken(user);
 
-            return { isMatch: true, token }
+          return { isMatch: true, token }
         }
       }
 
@@ -326,14 +360,14 @@ export class MatchService {
     try {
       const { targetUserId, reason } = payload;
       // Check for blocks
-      const _targetUserId  = convertToObjectId(payload.targetUserId);
+      const _targetUserId = convertToObjectId(payload.targetUserId);
 
       await this.usersRepository.findOne({ _id: _targetUserId });
 
       const existingBlock = await this.userBlockRepository.findDoc({
         $or: [
           { blockedBy: user._id, blockedUser: targetUserId },
-          { blockedBy: targetUserId, blockedUser:  user._id }
+          { blockedBy: targetUserId, blockedUser: user._id }
         ]
       });
 
@@ -348,7 +382,7 @@ export class MatchService {
           { fromUserId: _targetUserId, toUserId: user._id }
         ]
       });
-  
+
       // Block the user if no block exists
       await this.userBlockRepository.create({
         blockedBy: user._id, reason,
@@ -366,13 +400,13 @@ export class MatchService {
   async handUserUpdateMatchStatEvent(event: IUserUpdateMatchStatEvent) {
     try {
       this.logger.log("handling UPDATE_USER_MATCH_STATS_EVENT")
-      if(event.userId) {
+      if (event.userId) {
         await this.updateUserMatchScores(event.userId);
       }
-      if(event.targetUserId) {
+      if (event.targetUserId) {
         await this.updateUserMatchScores(event.targetUserId);
       }
-    } catch(error) {
+    } catch (error) {
       this.logger.error(error);
     }
   }
@@ -404,7 +438,7 @@ export class MatchService {
       ]);
 
       if (!user1 || !user2) throw new Error('One or both users not found');
-      
+
       this.logger.log(`Users found: ${user1.firstName} and ${user2.firstName}`);
 
       const interaction1 = await this.userInteractionRepository.findDoc({
@@ -416,7 +450,7 @@ export class MatchService {
         fromUserId: convertToObjectId(userId2),
         toUserId: convertToObjectId(userId1)
       });
-      
+
       this.logger.log(`Existing interactions - user1->user2: ${!!interaction1}, user2->user1: ${!!interaction2}`);
 
       if (interaction1) {
@@ -453,33 +487,33 @@ export class MatchService {
       this.logger.log('Calculating match score...');
       const matchScore = await this.calculateMatchScore(user1, user2);
       this.logger.log(`Match score calculated: ${matchScore.total}`);
-      
+
       // Ensure match score is at least 1 for admin matches
       const finalMatchScore = matchScore.total > 0 ? matchScore.total : 1;
-      
+
       // Check if UserMatch entries exist
       const existingMatch1 = await this.userMatchRepository.findDoc({
         userId: convertToObjectId(userId1),
         matchUserId: convertToObjectId(userId2)
       });
-      
+
       const existingMatch2 = await this.userMatchRepository.findDoc({
         userId: convertToObjectId(userId2),
         matchUserId: convertToObjectId(userId1)
       });
-      
+
       this.logger.log(`Existing UserMatch - user1->user2: ${!!existingMatch1}, user2->user1: ${!!existingMatch2}`);
-      
+
       if (existingMatch1) {
         await this.userMatchRepository.updateOne(
           { userId: convertToObjectId(userId1), matchUserId: convertToObjectId(userId2) },
-          { 
-            $set: { 
+          {
+            $set: {
               matchScore: finalMatchScore,
               interestOverlap: matchScore.interestScore,
               questionCompatibility: matchScore.questionScore,
               lastCalculated: new Date()
-            } 
+            }
           },
           session
         );
@@ -498,17 +532,17 @@ export class MatchService {
         );
         this.logger.log('Created UserMatch1');
       }
-      
+
       if (existingMatch2) {
         await this.userMatchRepository.updateOne(
           { userId: convertToObjectId(userId2), matchUserId: convertToObjectId(userId1) },
-          { 
-            $set: { 
+          {
+            $set: {
               matchScore: finalMatchScore,
               interestOverlap: matchScore.interestScore,
               questionCompatibility: matchScore.questionScore,
               lastCalculated: new Date()
-            } 
+            }
           },
           session
         );

@@ -7,7 +7,7 @@ export class FindMatchesDto extends IFilterDto {
   @IsOptional()
   @IsNumber()
   @Transform(({ value }) => parseFloat(value), { toClassOnly: true })
-  @Max(200)
+  // @Max(200)
   maxDistance: number;
 
   @IsOptional()
