@@ -74,7 +74,7 @@ export class BlindDateService {
       // Use provided preferences
       preferences = {
         ...preferences,
-        maxDistance: createDto.preferences.maxDistance || 50,
+        maxDistance: user?.preferredDistance || 200,
         agePreferenceType: createDto.preferences.agePreferenceType,
         minAge: createDto.preferences.minAge,
         maxAge: createDto.preferences.maxAge,
@@ -240,7 +240,7 @@ export class BlindDateService {
         this.logger.log(`Gender not specified in preferences, auto-detecting opposite: ${targetGender}`);
       }
 
-      // Get complete user profiles for potential matches
+      // Get complete user profiles for potential matches with distance filtering
       const matchProfiles = await this.usersRepository.findPotentialMatches({
         ids: matchUserIds,
         userId: user._id,
@@ -250,6 +250,9 @@ export class BlindDateService {
         physicalAppearanceFilter,
         dateTypeIds: preferences.dateType ? [preferences.dateType] : [],
         interestIds: preferences.interests || [],
+        // Distance-based filtering
+        userLocation: user.location,
+        maxDistance: user?.preferredDistance || 200
       });
 
       this.logger.log(`Found ${matchProfiles.length} profiles after filtering`);
@@ -310,6 +313,8 @@ export class BlindDateService {
         this.logger.debug(`Match user appearances: ${JSON.stringify(matchUser.physicalAppearance?.map(p => p.toString()))}`);
         this.logger.debug(`Preferences dateType: ${preferences.dateType}`);
         this.logger.debug(`Match user onboarding: ${JSON.stringify(matchUser.onboardingResponses?.filter(r => r.category === 'date_type'))}`);
+        this.logger.debug(`User location: ${JSON.stringify(user.location?.coordinates)}`);
+        this.logger.debug(`Match location: ${JSON.stringify(matchUser.location?.coordinates)}`);
         this.isFirstMatch = false;
       }
 
@@ -318,19 +323,50 @@ export class BlindDateService {
       let dateTypeScore = 0;
       let appearanceScore = 0;
       let interestScoreValue = 0;
+      let distanceScore = 0;
 
-      // 1. Date Type Compatibility (+25 points)
+      // 1. Distance Proximity Score (up to 20 points) - NEW!
+      // Closer matches get higher scores, encouraging local connections
+      if (user.location?.coordinates && matchUser.location?.coordinates) {
+        const distanceKm = this.calculateDistanceKm(
+          user.location.coordinates,
+          matchUser.location.coordinates
+        );
+
+        // Distance scoring tiers (best practice for dating apps):
+        // - Very close (0-5km): 20 points - ideal for quick meetups
+        // - Close (5-15km): 15 points - convenient distance
+        // - Moderate (15-30km): 10 points - reasonable effort
+        // - Far (30-50km): 5 points - requires planning
+        // - Very far (50km+): 0 points - still matched by filter, but no bonus
+        if (distanceKm <= 5) {
+          distanceScore = 20;
+        } else if (distanceKm <= 15) {
+          distanceScore = 15;
+        } else if (distanceKm <= 30) {
+          distanceScore = 10;
+        } else if (distanceKm <= 50) {
+          distanceScore = 5;
+        } else {
+          distanceScore = 0;
+        }
+
+        this.logger.debug(`Distance to ${matchUser._id}: ${distanceKm.toFixed(1)}km, score: ${distanceScore}`);
+        score += distanceScore;
+      }
+
+      // 2. Date Type Compatibility (+20 points) - adjusted from 25
       if (preferences.dateType) {
         const matchUserDatePreferences = this.extractDateTypePreferences(matchUser.onboardingResponses);
         if (matchUserDatePreferences.includes(preferences.dateType)) {
-          dateTypeScore = 25;
+          dateTypeScore = 20;
         } else if (matchUserDatePreferences.length > 0) {
           dateTypeScore = 5;
         }
         score += dateTypeScore;
       }
 
-      // 2. Physical appearance match (up to 15 points)
+      // 3. Physical appearance match (up to 15 points) - unchanged
       if (preferences.physicalAppearances?.length > 0) {
         const matchUserAppearances = matchUser.physicalAppearance?.map(p => p.toString()) || [];
         const matchingAppearances = preferences.physicalAppearances.filter(
@@ -345,7 +381,7 @@ export class BlindDateService {
         score += appearanceScore;
       }
 
-      // 3. Interest compatibility (up to 30 points)
+      // 4. Interest compatibility (up to 25 points) - adjusted from 30
       if (preferences.interests?.length > 0 && matchUser.interests?.length > 0) {
         // Fix: interests may be populated objects with _id, or just ObjectIds
         const matchingInterests = matchUser.interests.filter(interest => {
@@ -360,11 +396,11 @@ export class BlindDateService {
 
         // Use the average of both directions for a fairer score
         const interestScore = (userToMatchScore + matchToUserScore) / 2;
-        interestScoreValue = Math.round(30 * interestScore);
+        interestScoreValue = Math.round(25 * interestScore);
         score += interestScoreValue;
       }
 
-      // 4. Apply a small randomness factor to break ties (+/- 5 points)
+      // 5. Apply a small randomness factor to break ties (+/- 5 points)
       // Make sure it can't make the score negative
       const randomFactor = (Math.random() * 10 - 5);
       score += randomFactor;
@@ -376,7 +412,7 @@ export class BlindDateService {
       const finalScore = Math.min(Math.round(score), 100);
 
       // Log score breakdown for debugging
-      this.logger.debug(`Score for ${matchUser._id}: base=${baseScore}, dateType=+${dateTypeScore}, appearance=+${appearanceScore}, interest=+${interestScoreValue}, random=${randomFactor.toFixed(2)}, final=${finalScore}`);
+      this.logger.debug(`Score for ${matchUser._id}: base=${baseScore}, distance=+${distanceScore}, dateType=+${dateTypeScore}, appearance=+${appearanceScore}, interest=+${interestScoreValue}, random=${randomFactor.toFixed(2)}, final=${finalScore}`);
 
       return finalScore;
     } catch (error) {
@@ -388,6 +424,37 @@ export class BlindDateService {
       // Ensure we return a non-negative score
       return Math.max(0, baseScore);
     }
+  }
+
+  /**
+   * Calculate distance between two coordinates using Haversine formula
+   * @param coords1 [longitude, latitude] of first point
+   * @param coords2 [longitude, latitude] of second point
+   * @returns Distance in kilometers
+   */
+  private calculateDistanceKm(
+    coords1: [number, number],
+    coords2: [number, number]
+  ): number {
+    const [lon1, lat1] = coords1;
+    const [lon2, lat2] = coords2;
+
+    const R = 6371; // Earth's radius in kilometers
+    const dLat = this.toRadians(lat2 - lat1);
+    const dLon = this.toRadians(lon2 - lon1);
+
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.toRadians(lat1)) * Math.cos(this.toRadians(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return R * c;
+  }
+
+  private toRadians(degrees: number): number {
+    return degrees * (Math.PI / 180);
   }
 
   /**
