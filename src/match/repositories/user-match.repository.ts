@@ -319,6 +319,15 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
     blockedUsers: string[] = [],
   ) {
     try {
+      console.log(`${JSON.stringify(userDoc.preferredDistance)} userDoc.preferredDistance`)
+      if (options?.maxDistance) {
+        options.maxDistance = options.maxDistance;
+      } else if (userDoc.preferredDistance) {
+        options.maxDistance = userDoc.preferredDistance;
+      } else {
+        options.maxDistance = 200;
+      }
+
       this.logger.log(`=== findMatches DEBUG START ===`);
       this.logger.log(`User ID: ${userDoc._id}`);
       this.logger.log(`User location: ${JSON.stringify(userDoc.location)}`);
@@ -341,7 +350,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
 
       const pagination = getPaginationData(options);
       const {
-        maxDistance = 100000, // in kilometers
+        maxDistance = 200, // in kilometers
         minAge = 18,
         maxAge = 100,
         matchType = MatchType.POTENTIAL // Default to potential matches
@@ -363,6 +372,19 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       );
       this.logger.log(`Blocked IDs count: ${blockedIds.length}`);
 
+      // Validate user has location data
+      if (!userDoc.location || !userDoc.location.coordinates || userDoc.location.coordinates.length < 2) {
+        this.logger.warn(`User ${userDoc._id} does not have valid location data. Cannot find matches.`);
+        return {
+          data: [],
+          metadata: {
+            total: 0,
+            perPage: pagination.limit || 10,
+            page: pagination.page || 1,
+            lastPage: 0
+          }
+        };
+      }
 
       const userLongitude = userDoc.location.coordinates[0];
       const userLatitude = userDoc.location.coordinates[1];
