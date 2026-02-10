@@ -489,7 +489,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
 
       this.logger.log(`Query match condition: ${JSON.stringify({ userId: userDoc._id, matchScore: { $gt: 0 }, ...matchUserIdCondition })}`);
 
-      const query = [
+      const pipeline: any[] = [
         {
           $match: {
             userId: userDoc._id,
@@ -506,7 +506,11 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
           }
         },
         { $unwind: "$matchProfile" },
-        {
+      ];
+
+      // Only apply profile and distance filters for potential matches
+      if (matchType === MatchType.POTENTIAL) {
+        pipeline.push({
           $match: {
             "matchProfile.hasCompletedProfile": true,
             "matchProfile.dob": {
@@ -514,127 +518,132 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
               $lt: maxDateOfBirth
             }
           }
-        },
-        {
-          $addFields: {
-            // Haversine distance formula with proper radian conversion
-            distance: {
-              $ceil: {
-                $multiply: [
-                  6371, // Earth's radius in km
-                  2,
-                  {
-                    $asin: {
-                      $min: [
-                        1, // Clamp to 1 to avoid floating point errors
-                        {
-                          $sqrt: {
-                            $add: [
-                              {
-                                // sin²((lat2-lat1)/2)
-                                $pow: [
-                                  {
-                                    $sin: {
-                                      $divide: [
-                                        {
-                                          $degreesToRadians: {
-                                            $subtract: [
-                                              { $arrayElemAt: ["$matchProfile.location.coordinates", 1] },
-                                              userLatitude
-                                            ]
-                                          }
-                                        },
-                                        2
-                                      ]
-                                    }
-                                  },
-                                  2
-                                ]
-                              },
-                              {
-                                // cos(lat1) * cos(lat2) * sin²((lon2-lon1)/2)
-                                $multiply: [
-                                  { $cos: { $degreesToRadians: userLatitude } },
-                                  { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
-                                  {
-                                    $pow: [
+        });
+      }
+
+      pipeline.push({
+        $addFields: {
+          // Haversine distance formula with proper radian conversion
+          distance: {
+            $ceil: {
+              $multiply: [
+                6371, // Earth's radius in km
+                2,
+                {
+                  $asin: {
+                    $min: [
+                      1, // Clamp to 1 to avoid floating point errors
+                      {
+                        $sqrt: {
+                          $add: [
+                            {
+                              // sin²((lat2-lat1)/2)
+                              $pow: [
+                                {
+                                  $sin: {
+                                    $divide: [
                                       {
-                                        $sin: {
-                                          $divide: [
-                                            {
-                                              $degreesToRadians: {
-                                                $subtract: [
-                                                  { $arrayElemAt: ["$matchProfile.location.coordinates", 0] },
-                                                  userLongitude
-                                                ]
-                                              }
-                                            },
-                                            2
+                                        $degreesToRadians: {
+                                          $subtract: [
+                                            { $arrayElemAt: ["$matchProfile.location.coordinates", 1] },
+                                            userLatitude
                                           ]
                                         }
                                       },
                                       2
                                     ]
                                   }
-                                ]
-                              }
-                            ]
-                          }
+                                },
+                                2
+                              ]
+                            },
+                            {
+                              // cos(lat1) * cos(lat2) * sin²((lon2-lon1)/2)
+                              $multiply: [
+                                { $cos: { $degreesToRadians: userLatitude } },
+                                { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
+                                {
+                                  $pow: [
+                                    {
+                                      $sin: {
+                                        $divide: [
+                                          {
+                                            $degreesToRadians: {
+                                              $subtract: [
+                                                { $arrayElemAt: ["$matchProfile.location.coordinates", 0] },
+                                                userLongitude
+                                              ]
+                                            }
+                                          },
+                                          2
+                                        ]
+                                      }
+                                    },
+                                    2
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
-                      ]
-                    }
+                      }
+                    ]
                   }
-                ]
-              }
-            },
-            finalScore: {
-              $multiply: [
-                "$matchScore",
-                {
-                  $add: [
-                    1,
-                    { $multiply: ["$popularityBoost", 0.2] },
-                    { $multiply: ["$activityScore", 0.1] },
-                  ],
-                },
-              ],
-            },
-            matchType: { $literal: matchType }
-          }
-        },
-        {
+                }
+              ]
+            }
+          },
+          finalScore: {
+            $multiply: [
+              "$matchScore",
+              {
+                $add: [
+                  1,
+                  { $multiply: ["$popularityBoost", 0.2] },
+                  { $multiply: ["$activityScore", 0.1] },
+                ],
+              },
+            ],
+          },
+          matchType: { $literal: matchType }
+        }
+      });
+
+      if (matchType === MatchType.POTENTIAL) {
+        pipeline.push({
           $match: {
             distance: { $lte: maxDistance }
           }
-        },
-        {
-          $project: {
-            matchUserId: 1,
-            matchScore: 1,
-            interestOverlap: 1,
-            questionCompatibility: 1,
-            distance: 1,
-            matchType: 1,
-            profile: {
-              _id: "$matchProfile._id",
-              firstName: "$matchProfile.firstName",
-              bio: "$matchProfile.bio",
-              agoraUsername: "$matchProfile.agoraUsername",
-              address: "$matchProfile.address",
-              pictures: "$matchProfile.pictures",
-              age: {
-                $floor: {
-                  $divide: [
-                    { $subtract: [new Date(), "$matchProfile.dob"] },
-                    365.25 * 24 * 60 * 60 * 1000,
-                  ],
-                },
-              }
+        });
+      }
+      pipeline.push({
+        $project: {
+          matchUserId: 1,
+          matchScore: 1,
+          interestOverlap: 1,
+          questionCompatibility: 1,
+          distance: 1,
+          matchType: 1,
+          profile: {
+            _id: "$matchProfile._id",
+            firstName: "$matchProfile.firstName",
+            bio: "$matchProfile.bio",
+            agoraUsername: "$matchProfile.agoraUsername",
+            address: "$matchProfile.address",
+            pictures: "$matchProfile.pictures",
+            age: {
+              $floor: {
+                $divide: [
+                  { $subtract: [new Date(), "$matchProfile.dob"] },
+                  365.25 * 24 * 60 * 60 * 1000,
+                ],
+              },
             }
           }
-        },
-        { $sort: { finalScore: -1 } }
-      ];
+        }
+      });
+
+      pipeline.push({ $sort: { finalScore: -1 } });
 
       this.logger.log(`=== Running aggregation pipeline ===`);
 
@@ -646,7 +655,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       });
       this.logger.log(`First stage match count (before $lookup): ${firstStageCount}`);
 
-      const result = await this.aggregateWithPagination(query as any, pagination);
+      const result = await this.aggregateWithPagination(pipeline as any, pagination);
       this.logger.log(`Aggregation result metadata: ${JSON.stringify(result.metadata)}`);
       this.logger.log(`Aggregation result data count: ${result.data?.length || 0}`);
       this.logger.log(`=== findMatches DEBUG END ===`);
