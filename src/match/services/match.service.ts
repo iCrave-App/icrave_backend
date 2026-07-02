@@ -1,15 +1,16 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { UserBlockRepository, UserInteractionRepository, UserMatchRepository } from '../repositories';
+import { UserBlockRepository, UserInteractionRepository, UserMatchRepository, UserReportRepository } from '../repositories';
 import { TransactionHelperService } from 'src/common/services';
 import { convertToObjectId } from 'src/common/helpers/helpers';
 import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { OnboardingQuestionRepository, UsersRepository } from 'src/users/repositories';
 import { UserDocument } from 'src/users/schemas';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto } from '../dto';
+import { FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto, UserReportDto } from '../dto';
 import { IOnboardingResponseModel } from 'src/users/interfaces';
 import { Gender } from 'src/users/enums';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -26,6 +27,7 @@ export class MatchService {
     private readonly usersService: UsersService,
     private readonly userMatchRepository: UserMatchRepository,
     private readonly userBlockRepository: UserBlockRepository,
+    private readonly userReportRepository: UserReportRepository,
     private readonly userInteractionRepository: UserInteractionRepository,
     private readonly onboardingQuestionRepository: OnboardingQuestionRepository,
     private readonly transactionHelperService: TransactionHelperService,
@@ -390,6 +392,60 @@ export class MatchService {
       });
 
       return { message: 'User blocked successfully.' };
+    } catch (error) {
+      this.logger.error(error);
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  async reportMatch(user: UserDocument, payload: UserReportDto): Promise<{ message: string; report: unknown }> {
+    try {
+      const targetUserId = convertToObjectId(payload.targetUserId);
+
+      if (user._id.toString() === targetUserId.toString()) {
+        throw new BadRequestException('You cannot report yourself');
+      }
+
+      await this.usersRepository.findOne({ _id: targetUserId });
+
+      const matchedInteraction = await this.userInteractionRepository.findDoc({
+        $or: [
+          { fromUserId: user._id, toUserId: targetUserId, isMatch: true },
+          { fromUserId: targetUserId, toUserId: user._id, isMatch: true }
+        ]
+      });
+
+      if (!matchedInteraction) {
+        throw new BadRequestException('You can only report an active match');
+      }
+
+      const existingReport = await this.userReportRepository.findDoc({
+        reportedBy: user._id,
+        reportedUser: targetUserId
+      });
+
+      if (existingReport) {
+        const report = await this.userReportRepository.findOneAndUpdate(
+          { _id: existingReport._id },
+          {
+            reason: payload.reason,
+            description: payload.description ?? '',
+            status: 'pending'
+          }
+        );
+
+        return { message: 'Report updated successfully.', report };
+      }
+
+      const report = await this.userReportRepository.create({
+        reportedBy: user._id,
+        reportedUser: targetUserId,
+        reason: payload.reason,
+        description: payload.description ?? '',
+        status: 'pending'
+      });
+
+      return { message: 'Report submitted successfully.', report };
     } catch (error) {
       this.logger.error(error);
       ExceptionHelper.handleException(error);
