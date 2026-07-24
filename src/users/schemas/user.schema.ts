@@ -36,6 +36,9 @@ export class User {
   @Prop({ default: true })
   isPhoneVerified: boolean;
 
+  @Prop({ default: false })
+  isVerified: boolean;
+
   @Prop({ type: String, enum: AccountType, default: AccountType.USER })
   accountType: AccountType;
 
