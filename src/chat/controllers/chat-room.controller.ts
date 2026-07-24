@@ -26,7 +26,7 @@ export class ChatRoomController {
   }
 
   @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
+  @Roles(AccountType.USER, AccountType.ADMIN)
   @FormDataRequest({ storage: FileSystemStoredFile })
   @Post()
   async createChatRoom(@Body() createChatRoomDto: CreateChatRoomDto, @CurrentUser() user: UserDocument) {
@@ -68,7 +68,7 @@ export class ChatRoomController {
   }
 
   @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
+  @Roles(AccountType.USER, AccountType.ADMIN)
   @Get("category")
   async getChatRoomCategories() {
     const response = await this.chatRoomService.getChatRoomCategories();
