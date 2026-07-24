@@ -130,6 +130,7 @@ export class UsersRepository extends AbstractRepository<UserDocument> {
           },
           address: "$address",
           pictures: "$pictures",
+          isVerified: "$isVerified",
         }
       }
     ];

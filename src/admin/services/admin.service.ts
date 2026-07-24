@@ -89,6 +89,20 @@ export class AdminService {
     );
   }
 
+  async verifyUser(userId: string): Promise<any> {
+    return await this.usersRepository.findOneAndUpdate(
+      { _id: new Types.ObjectId(userId) },
+      { isVerified: true }
+    );
+  }
+
+  async unverifyUser(userId: string): Promise<any> {
+    return await this.usersRepository.findOneAndUpdate(
+      { _id: new Types.ObjectId(userId) },
+      { isVerified: false }
+    );
+  }
+
   async getDashboardStats(): Promise<any> {
     const totalUsers = await this.usersRepository.countDocuments({ deleted: false });
     const activeUsers = await this.usersRepository.countDocuments({ deleted: false, accountStatus: 'active' });

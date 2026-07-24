@@ -72,6 +72,18 @@ export class AdminController {
     return new SuccessResponse('User Unbanned Successfully', result);
   }
 
+  @Patch('users/:userId/verify')
+  async verifyUser(@Param('userId') userId: string) {
+    const result = await this.adminService.verifyUser(userId);
+    return new SuccessResponse('User Verified Successfully', result);
+  }
+
+  @Patch('users/:userId/unverify')
+  async unverifyUser(@Param('userId') userId: string) {
+    const result = await this.adminService.unverifyUser(userId);
+    return new SuccessResponse('User Unverified Successfully', result);
+  }
+
   @Get('revenue/stats')
   async getRevenueStats() {
     const stats = await this.adminService.getRevenueStats();
