@@ -39,4 +39,7 @@ export default () => ({
     baseUrl: process.env.REVENUECAT_BASE_URL || 'https://api.revenuecat.com/v1',
     environment: process.env.REVENUECAT_ENVIRONMENT || 'production',
   },
+  googlePlaces: {
+    apiKey: process.env.GOOGLE_PLACES_API_KEY,
+  },
 });

@@ -178,7 +178,7 @@ export class BlindDateController {
     return new SuccessResponse('Blind date completed', result);
   }
 
-  @Post(':id/feedback')
+  @Post([':id/feedback', ':id/feedBack'])
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER)
   async submitFeedback(
@@ -201,5 +201,16 @@ export class BlindDateController {
   ) {
     const result = await this.blindDateService.adminAssignMatch(admin, id, matchId);
     return new SuccessResponse('Match assigned', result);
+  }
+
+  @Get(':id/suggested-venues')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  async getSuggestedVenues(
+    @Param('id') id: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.blindDateService.getSuggestedVenues(user, id);
+    return new SuccessResponse('Suggested venues retrieved', result);
   }
 }

@@ -26,6 +26,6 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
   controllers: [MatchController, BlindDateController],
   providers: [MatchService, UserInteractionRepository, UserMatchRepository, UserBlockRepository, UserReportRepository,
     BlindDateRequestRepository, BlindDateService],
-  exports: [],
+  exports: [MatchService, BlindDateService, UserMatchRepository, UserReportRepository, BlindDateRequestRepository],
 })
 export class MatchModule {}

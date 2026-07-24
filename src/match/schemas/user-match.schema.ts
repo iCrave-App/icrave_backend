@@ -29,3 +29,4 @@ export class UserMatch {
 
 export const UserMatchSchema = SchemaFactory.createForClass(UserMatch);
 UserMatchSchema.index({ userId: 1, matchScore: -1 });
+UserMatchSchema.index({ userId: 1, matchUserId: 1, matchScore: -1 });

@@ -325,6 +325,8 @@ export class MatchService {
           interactionType: { $in: ['like', 'superlike'] }
         });
 
+        const targetUser = await this.usersService.findById(targetUserId.toString());
+
         if (mutualInteraction) {
           await this.userInteractionRepository.updateMany(
             {
@@ -341,7 +343,16 @@ export class MatchService {
 
           const token = await this.usersService.generateRtmToken(user);
 
+          if (targetUser) {
+            this.eventEmitter.emit('match.new', { userId: user._id.toString(), matchUserName: targetUser.firstName });
+            this.eventEmitter.emit('match.new', { userId: targetUserId.toString(), matchUserName: user.firstName });
+          }
+
           return { isMatch: true, token }
+        } else {
+          if (targetUser) {
+            this.eventEmitter.emit('profile.liked', { userId: targetUserId.toString(), likerName: user.firstName });
+          }
         }
       }
 
@@ -628,5 +639,33 @@ export class MatchService {
       this.logger.log('Admin match completed successfully');
       return { message: 'Users matched successfully' };
     });
+  }
+
+  async unmatchUser(user: UserDocument, targetUserId: string) {
+    try {
+      const _targetUserId = convertToObjectId(targetUserId);
+
+      this.logger.log(`Unmatching user ${user._id} and ${targetUserId}`);
+
+      // Delete mutual interactions
+      await this.userInteractionRepository.deleteMany({
+        $or: [
+          { fromUserId: user._id, toUserId: _targetUserId },
+          { fromUserId: _targetUserId, toUserId: user._id }
+        ]
+      });
+
+      // Update match stats/events
+      const eventData: IUserUpdateMatchStatEvent = {
+        userId: user._id.toString(),
+        targetUserId: targetUserId
+      };
+      this.eventEmitter.emit(UPDATE_USER_MATCH_STATS_EVENT, eventData);
+
+      return { message: 'User unmatched successfully.' };
+    } catch (error) {
+      this.logger.error(error);
+      ExceptionHelper.handleException(error);
+    }
   }
 }

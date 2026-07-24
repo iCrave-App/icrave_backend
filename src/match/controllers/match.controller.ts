@@ -5,7 +5,7 @@ import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums';
 import { UserDocument } from 'src/users/schemas';
-import { AdminMatchUsersDto, FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto, UserReportDto } from '../dto';
+import { AdminMatchUsersDto, FindMatchesDto, InteractWithPotentialMatchDto, UserBlockDto, UserReportDto, UserUnmatchDto } from '../dto';
 import { MatchService } from '../services';
 
 @Controller('match')
@@ -46,6 +46,14 @@ export class MatchController {
   async reportMatch(@CurrentUser() user: UserDocument, @Body() payload: UserReportDto) {
     const response = await this.matchService.reportMatch(user, payload)
     return new SuccessResponse(response.message, response.report);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("/unmatch")
+  async unmatchUser(@CurrentUser() user: UserDocument, @Body() payload: UserUnmatchDto) {
+    const response = await this.matchService.unmatchUser(user, payload.targetUserId);
+    return new SuccessResponse(response.message);
   }
 
   @UseGuards(AccessTokenGuard)

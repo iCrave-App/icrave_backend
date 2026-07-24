@@ -100,9 +100,12 @@ export class UsersService {
     }
   }
 
-  async findById(id: string) {
-    if(!mongoose.Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid ID');
-    return await this.usersRepository.findById(id);
+  async findById(id: string): Promise<any> {
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      return await this.usersRepository.findById(id);
+    }
+    const user = await this.usersRepository.findDoc({ agoraUsername: id });
+    return user;
   }
 
   async findByUserId(id: string) {
@@ -158,7 +161,23 @@ export class UsersService {
   }
 
   async deleteAccount(user: UserDocument) {
-    await this.usersRepository.updateOne({ _id: user._id }, { deleted: true, accountStatus: AccountStatus.INACTIVE })
+    await this.usersRepository.updateOne(
+      { _id: user._id },
+      { 
+        deleted: true, 
+        accountStatus: AccountStatus.INACTIVE,
+        firstName: "Deleted",
+        lastName: "User",
+        email: `deleted_${user._id}@deleted.com`,
+        phoneNumber: "",
+        partPhoneNumber: "",
+        pushToken: "",
+        photos: [],
+        bio: "This account has been deleted.",
+        onboardingResponses: [],
+        interests: []
+      }
+    );
   }
 
   async updatePushToken(user: UserDocument, payload: UpdatePushTokenDto) {
