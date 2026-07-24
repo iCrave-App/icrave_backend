@@ -99,6 +99,14 @@ export class ChatService {
       const newMessage = await this.messageRepository.create(messageData);
 
       await this.conversationRepository.findOneAndUpdate({ _id: conversationId }, { latestMessage: newMessage._id });
+
+      // Emit message.new event to trigger push notification for receiver
+      this.eventEmitter.emit('message.new', {
+        userId: receiver._id.toString(),
+        senderName: user.firstName,
+        message: message || "Sent an image"
+      });
+
       return newMessage;
     } catch (error) {
       this.logger.error(error);

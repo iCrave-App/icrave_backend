@@ -22,6 +22,6 @@ import { AuthModule } from 'src/auth/auth.module';
   controllers: [ChatController, ChatRoomController],
   providers: [ChatService, ConversationRepository, MessageRepository, ChatRoomRepository, 
     ChatRoomMemberRepository, ChatRoomCategoryRepository, ChatRoomService],
-  exports: [ChatService],
+  exports: [ChatService, ChatRoomService, ChatRoomRepository, ConversationRepository, MessageRepository],
 })
 export class ChatModule {}

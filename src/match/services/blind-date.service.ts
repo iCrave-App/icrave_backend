@@ -1,5 +1,6 @@
 import { convertToObjectId } from 'src/common/helpers/helpers';
 import { Injectable, Logger, NotFoundException, BadRequestException, Body } from '@nestjs/common';
+import axios from 'axios';
 import { Types } from 'mongoose';
 import {
   CreateBlindDateRequestDto,
@@ -400,7 +401,42 @@ export class BlindDateService {
         score += interestScoreValue;
       }
 
-      // 5. Apply a small randomness factor to break ties (+/- 5 points)
+      // 5. Onboarding responses compatibility (up to 15 points)
+      let onboardingScore = 0;
+      if (user.onboardingResponses?.length > 0 && matchUser.onboardingResponses?.length > 0) {
+        let matchingQuestions = 0;
+        let compatibleAnswers = 0;
+        for (const resp of user.onboardingResponses) {
+          const matchResp = matchUser.onboardingResponses.find(
+            r => (r as any).question?.toString() === (resp as any).question?.toString()
+          );
+          if (matchResp) {
+            matchingQuestions++;
+            if (matchResp.answer === resp.answer) {
+              compatibleAnswers++;
+            }
+          }
+        }
+        if (matchingQuestions > 0) {
+          onboardingScore = Math.round(15 * (compatibleAnswers / matchingQuestions));
+          score += onboardingScore;
+        }
+      }
+
+      // 6. Activity Level Boost (up to 10 points)
+      let activityBoost = 0;
+      if (matchUser.lastActive) {
+        const timeDiffMs = Date.now() - new Date(matchUser.lastActive).getTime();
+        const diffHours = timeDiffMs / (1000 * 60 * 60);
+        if (diffHours <= 24) {
+          activityBoost = 10;
+        } else if (diffHours <= 72) {
+          activityBoost = 5;
+        }
+        score += activityBoost;
+      }
+
+      // 7. Apply a small randomness factor to break ties (+/- 5 points)
       // Make sure it can't make the score negative
       const randomFactor = (Math.random() * 10 - 5);
       score += randomFactor;
@@ -412,7 +448,7 @@ export class BlindDateService {
       const finalScore = Math.min(Math.round(score), 100);
 
       // Log score breakdown for debugging
-      this.logger.debug(`Score for ${matchUser._id}: base=${baseScore}, distance=+${distanceScore}, dateType=+${dateTypeScore}, appearance=+${appearanceScore}, interest=+${interestScoreValue}, random=${randomFactor.toFixed(2)}, final=${finalScore}`);
+      this.logger.debug(`Score for ${matchUser._id}: base=${baseScore}, distance=+${distanceScore}, dateType=+${dateTypeScore}, appearance=+${appearanceScore}, interest=+${interestScoreValue}, onboarding=+${onboardingScore}, activity=+${activityBoost}, random=${randomFactor.toFixed(2)}, final=${finalScore}`);
 
       return finalScore;
     } catch (error) {
@@ -1545,6 +1581,122 @@ export class BlindDateService {
     } catch (error) {
       this.logger.error(`Failed to get blind date details: ${error.message}`);
       ExceptionHelper.handleException(error);
+    }
+  }
+
+  /**
+   * Suggest 3 curated venues near the midpoint between requester and recipient
+   */
+  async getSuggestedVenues(user: UserDocument, blindDateId: string) {
+    try {
+      const blindDate = await this.blindDateRequestRepository.findById(blindDateId);
+      if (!blindDate) {
+        throw new NotFoundException('Blind date request not found');
+      }
+
+      if (
+        blindDate.requesterId.toString() !== user._id.toString() &&
+        blindDate.selectedMatchId?.toString() !== user._id.toString()
+      ) {
+        throw new BadRequestException('Unauthorized to view this blind date');
+      }
+
+      if (!blindDate.selectedMatchId) {
+        throw new BadRequestException('No match selected yet for this blind date');
+      }
+
+      const requester = await this.usersRepository.findById(blindDate.requesterId.toString());
+      const recipient = await this.usersRepository.findById(blindDate.selectedMatchId.toString());
+
+      if (!requester?.location?.coordinates || !recipient?.location?.coordinates) {
+        throw new BadRequestException('Coordinates missing for one or both users');
+      }
+
+      const lon1 = requester.location.coordinates[0];
+      const lat1 = requester.location.coordinates[1];
+      const lon2 = recipient.location.coordinates[0];
+      const lat2 = recipient.location.coordinates[1];
+
+      const midLat = (lat1 + lat2) / 2;
+      const midLon = (lon1 + lon2) / 2;
+
+      // Default mock venues in case Places API is not set up or fails
+      const fallbackVenues = [
+        {
+          name: 'The Velvet Lounge Coffee Co.',
+          address: '128 Midpoint Blvd, Downtown',
+          type: 'cafe',
+          latitude: midLat + 0.001,
+          longitude: midLon + 0.001,
+          rating: 4.8,
+          placeId: 'mock_place_1',
+        },
+        {
+          name: 'Amour Bistro',
+          address: '45 French Quarter Way',
+          type: 'restaurant',
+          latitude: midLat - 0.001,
+          longitude: midLon - 0.001,
+          rating: 4.6,
+          placeId: 'mock_place_2',
+        },
+        {
+          name: 'Apex Rooftop Bar',
+          address: '99 Skyline Heights',
+          type: 'bar',
+          latitude: midLat + 0.002,
+          longitude: midLon - 0.002,
+          rating: 4.7,
+          placeId: 'mock_place_3',
+        },
+      ];
+
+      const apiKey = process.env.GOOGLE_PLACES_API_KEY;
+      if (!apiKey) {
+        this.logger.warn('GOOGLE_PLACES_API_KEY is not defined. Returning fallback midpoint venues.');
+        return fallbackVenues;
+      }
+
+      const type = this.mapDateTypeToGooglePlaceType(blindDate.preferences.dateType);
+      const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${midLat},${midLon}&radius=5000&type=${type}&key=${apiKey}`;
+
+      try {
+        const res = await axios.get(url);
+        if (res.data?.results && res.data.results.length > 0) {
+          return res.data.results.slice(0, 3).map(place => ({
+            name: place.name,
+            address: place.vicinity || place.formatted_address,
+            type: type,
+            latitude: place.geometry.location.lat,
+            longitude: place.geometry.location.lng,
+            rating: place.rating || 4.5,
+            placeId: place.place_id,
+          }));
+        }
+      } catch (err) {
+        this.logger.error(`Google Places API error: ${err.message}. Returning fallback venues.`);
+      }
+
+      return fallbackVenues;
+    } catch (error) {
+      this.logger.error(`Failed to get suggested venues: ${error.message}`);
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  private mapDateTypeToGooglePlaceType(dateType: string): string {
+    switch (dateType) {
+      case 'casual_coffee':
+      case 'CausalCoffee':
+        return 'cafe';
+      case 'fancy_dinner':
+      case 'FancyDinner':
+        return 'restaurant';
+      case 'outdoor_activity':
+      case 'OutdoorActivity':
+        return 'park';
+      default:
+        return 'restaurant';
     }
   }
 }

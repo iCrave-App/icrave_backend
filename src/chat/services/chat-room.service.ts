@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException, OnModuleInit } from '@nestjs/common';
 import mongoose from 'mongoose';
 import { IFilterDto } from 'src/common/dto/filter.dto';
 import { UserDocument } from '../../users/schemas/user.schema';
@@ -13,7 +13,7 @@ import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { ChatRoomCategoryRepository } from '../repositories/chat-room-category.repository';
 
 @Injectable()
-export class ChatRoomService {
+export class ChatRoomService implements OnModuleInit {
   private logger = new Logger(ChatRoomService.name);
 
   constructor(
@@ -289,5 +289,117 @@ export class ChatRoomService {
       this.logger.error(`Failed to fetch chat room categories: ${error.message}`);
       ExceptionHelper.handleException(error);
     }
+  }
+
+  async onModuleInit() {
+    this.logger.log('Initializing ChatRoom self-seeding...');
+    try {
+      this.seedDefaultRooms().catch(err => {
+        this.logger.error('Error seeding default rooms:', err);
+      });
+    } catch (error) {
+      this.logger.error('Failed to trigger seeding:', error);
+    }
+  }
+
+  async seedDefaultRooms() {
+    const categoriesToSeed = [
+      {
+        name: "Locations & Regions",
+        description: "Connect with people in your city or region",
+        rooms: [
+          { name: "New York Lounge", description: "The city that never sleeps. Connect here!" },
+          { name: "London Social", description: "Pip pip! Chat with Londoners here." },
+          { name: "Lagos Hub", description: "Eko o ni baje! The heartbeat of Africa connects here." },
+          { name: "Tokyo Corner", description: "Neon lights and deep conversations. Konnichiwa!" },
+          { name: "Paris Café", description: "Romance, art, and French coffee chats." },
+          { name: "Toronto Connect", description: "From the 6ix with love. Meet up here!" }
+        ]
+      },
+      {
+        name: "Age Groups",
+        description: "Rooms for peers of similar generations",
+        rooms: [
+          { name: "Gen-Z Mixer", description: "No cap, this room is bussin. Vibes only!" },
+          { name: "Millennials Hangout", description: "Avocado toast, nostalgic chat, and connections." },
+          { name: "Thriving 30s", description: "Balancing life, career, and premium social discovery." },
+          { name: "Fab 40s", description: "Life begins at 40. Classy chats and connections." }
+        ]
+      },
+      {
+        name: "Interests & Hobbies",
+        description: "Find your tribe based on what you love doing",
+        rooms: [
+          { name: "Bookworms Club", description: "For the love of literature, fiction, and deep ideas." },
+          { name: "Fitness Fanatics", description: "Gym buffs, runners, yoga lovers - share your progress!" },
+          { name: "Foodies & Chefs", description: "Recipes, restaurant recs, and food adventures." },
+          { name: "Tech & Startups", description: "Coders, founders, and tech enthusiasts talking future." },
+          { name: "Movie Buffs", description: "From Hollywood blockbusters to indie cinema." },
+          { name: "Travel Explorers", description: "Wanderlust stories and tips for your next trip." }
+        ]
+      },
+      {
+        name: "Relationships & Vibes",
+        description: "Define your vibe and what you are looking for",
+        rooms: [
+          { name: "Friendship Zone", description: "Just looking for wholesome, platonic connections." },
+          { name: "Casual Chat", description: "Easygoing chats with no pressure." },
+          { name: "Deep Conversations", description: "Skip the small talk. Let's discuss life's big questions." },
+          { name: "LGBTQ+ Space", description: "Safe, inclusive, and pride-filled lounge." },
+          { name: "Night Owls", description: "Late-night chats for those who stay up till dawn." }
+        ]
+      }
+    ];
+
+    const systemUserObjectId = new mongoose.Types.ObjectId("678cded3d18824246f503600");
+
+    for (const catData of categoriesToSeed) {
+      let category: any = await this.chatRoomCategoryRepository.findOne({ name: catData.name });
+      if (!category) {
+        category = await this.chatRoomCategoryRepository.create({
+          name: catData.name,
+          description: catData.description,
+          createdBy: systemUserObjectId,
+          isActive: true
+        });
+        this.logger.log(`Seeded category: ${catData.name}`);
+      }
+
+      for (const roomData of catData.rooms) {
+        const existingRoom = await this.chatRoomRepository.findOne({ roomName: roomData.name });
+        if (!existingRoom) {
+          let groupId = `mock_agora_${roomData.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+          try {
+            const groupPayload = {
+              groupname: roomData.name,
+              desc: roomData.description,
+              public: true,
+              owner: "system_admin",
+              members: []
+            };
+            const agoraGroup = await this.agoraProvider.createChatGroup(groupPayload as any);
+            if (agoraGroup?.data?.groupid) {
+              groupId = agoraGroup.data.groupid;
+            }
+          } catch (agoraErr) {
+            this.logger.warn(`Agora group creation failed for room "${roomData.name}", using fallback groupId. Error: ${agoraErr.message}`);
+          }
+
+          await this.chatRoomRepository.create({
+            roomName: roomData.name,
+            description: roomData.description,
+            groupId: groupId,
+            avatar: `https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&h=150&fit=crop`,
+            roomType: ChatRoomType.FREE,
+            createdBy: systemUserObjectId,
+            category: category._id,
+            memberCount: 0,
+            isActive: true
+          });
+          this.logger.log(`Seeded room: ${roomData.name} under category: ${catData.name}`);
+        }
+      }
+    }
+    this.logger.log('ChatRoom self-seeding completed successfully!');
   }
 }
