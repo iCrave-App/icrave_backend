@@ -149,7 +149,12 @@ export class AdminService {
   }
 
   async getModerationReports(): Promise<any[]> {
-    return await this.userReportRepository.find({}, { sort: { createdAt: -1 } });
+    return await (this.userReportRepository as any).model
+      .find({})
+      .populate('reportedUser')
+      .populate('reportedBy')
+      .sort({ createdAt: -1 })
+      .exec();
   }
 
   async getPendingBlindDates(): Promise<any[]> {
