@@ -32,3 +32,8 @@ export class UserInteraction {
 
 export const UserInteractionSchema = SchemaFactory.createForClass(UserInteraction);
 UserInteractionSchema.index({ fromUserId: 1, toUserId: 1 }, { unique: true });
+
+// Additional performance indexes
+UserInteractionSchema.index({ toUserId: 1, isMatch: 1 }); // who matched with me
+UserInteractionSchema.index({ toUserId: 1, interactionType: 1 }); // who liked me
+UserInteractionSchema.index({ fromUserId: 1, createdAt: -1 }); // my recent interactions

@@ -135,11 +135,9 @@ export class AuthService {
   async updateRefreshToken(user: UserDocument, refreshToken: string) {
     const hashedRefreshToken = await this.hashData(refreshToken);
 
-    const updatedUser = await this.usersService.update(user._id.toString(), {
+    // Single atomic update instead of two sequential writes
+    return await this.usersService.update(user._id.toString(), {
       refreshToken: hashedRefreshToken,
-    });
-
-    return await this.usersService.update(updatedUser._id.toString(), {
       lastLoginAt: moment.utc().toDate(),
     });
   }

@@ -645,21 +645,7 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
 
       pipeline.push({ $sort: { finalScore: -1 } });
 
-      this.logger.log(`=== Running aggregation pipeline ===`);
-
-      // DEBUG: Run a simpler query first to check the first stage
-      const firstStageCount = await this.model.countDocuments({
-        userId: userDoc._id,
-        matchScore: { $gt: 0 },
-        ...matchUserIdCondition
-      });
-      this.logger.log(`First stage match count (before $lookup): ${firstStageCount}`);
-
       const result = await this.aggregateWithPagination(pipeline as any, pagination);
-      this.logger.log(`Aggregation result metadata: ${JSON.stringify(result.metadata)}`);
-      this.logger.log(`Aggregation result data count: ${result.data?.length || 0}`);
-      this.logger.log(`=== findMatches DEBUG END ===`);
-
       return result;
     } catch (error) {
       this.logger.error('Error in findMatches', error);

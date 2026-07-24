@@ -13,3 +13,7 @@ export class Conversation {
 }
 
 export const ConversationSchema = SchemaFactory.createForClass(Conversation);
+
+// Performance indexes
+ConversationSchema.index({ users: 1 }); // multikey index for user conversation lookup
+ConversationSchema.index({ updatedAt: -1 }); // sort by most recent

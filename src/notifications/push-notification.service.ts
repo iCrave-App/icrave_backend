@@ -134,16 +134,22 @@ export class PushNotificationService {
     userIds: (string | Types.ObjectId)[],
     notificationType: string
   ): Promise<Types.ObjectId[]> {
-    const enabledUsers: Types.ObjectId[] = [];
+    if (userIds.length === 0) return [];
 
-    for (const userId of userIds) {
-      const isEnabled = await this.checkUserPreference(userId, notificationType);
-      if (isEnabled) {
-        enabledUsers.push(new Types.ObjectId(userId));
+    // Single batch query instead of N individual queries per user
+    const objectIds = userIds.map(id => new Types.ObjectId(id));
+    const allPreferences = await this.userNotificationPreferenceRepository.findPreferencesForUsers(objectIds);
+
+    // Build a set of userIds that have the specific notification type ENABLED
+    const enabledUserIds = new Set<string>();
+    for (const pref of allPreferences) {
+      const settingName = (pref.settingId as any)?.name;
+      if (settingName === notificationType && pref.isEnabled) {
+        enabledUserIds.add(pref.userId.toString());
       }
     }
 
-    return enabledUsers;
+    return objectIds.filter(id => enabledUserIds.has(id.toString()));
   }
 
   private async getPushTokensForUsers(userIds: Types.ObjectId[]): Promise<string[]> {

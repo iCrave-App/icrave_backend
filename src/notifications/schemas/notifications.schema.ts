@@ -33,3 +33,7 @@ export class Notification {
 }
 
 export const NotificationSchema = SchemaFactory.createForClass(Notification);
+
+// Performance indexes
+NotificationSchema.index({ userId: 1, read: 1 }); // unread notifications per user
+NotificationSchema.index({ userId: 1, createdAt: -1 }); // paginated notification list

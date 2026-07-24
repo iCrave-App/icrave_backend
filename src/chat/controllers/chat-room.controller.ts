@@ -4,6 +4,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { IFilterDto } from 'src/common/dto/filter.dto';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
+import { RolesGuard } from 'src/common/guards/role.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums/account-type.enum';
 import { UserDocument } from 'src/users/schemas/user.schema';
@@ -14,50 +15,18 @@ import { ChatRoomService } from '../services';
 export class ChatRoomController {
   constructor(private readonly chatRoomService: ChatRoomService) {}
 
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.ADMIN)
-  @Post("category")
-  async createChatRoomCategory(
-    @Body() createCategoryDto: CreateChatRoomCategoryDto, 
-    @CurrentUser() user: UserDocument
-  ) {
-    const conversation = await this.chatRoomService.createChatRoomCategory(createCategoryDto, user);
-    return new SuccessResponse('Chat Room Category created Successfully', conversation);
-  }
+  // ---- Static routes first (must come before /:chatRoomId to avoid param swallowing) ----
 
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard, RolesGuard)
   @Roles(AccountType.USER, AccountType.ADMIN)
-  @FormDataRequest({ storage: FileSystemStoredFile })
-  @Post()
-  async createChatRoom(@Body() createChatRoomDto: CreateChatRoomDto, @CurrentUser() user: UserDocument) {
-    const conversation = await this.chatRoomService.createChatRoom(createChatRoomDto, user);
-    return new SuccessResponse('Chat Room created Successfully', conversation);
+  @Get('category')
+  async getChatRoomCategories() {
+    const response = await this.chatRoomService.getChatRoomCategories();
+    return new SuccessResponse('Chat Room Categories Fetched Successfully', response);
   }
 
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
-  @Post(":chatRoomId/join")
-  async joinChatRoom(
-    @Param('chatRoomId') chatRoomId: string,
-    @CurrentUser() user: UserDocument, 
-  ) {
-    await this.chatRoomService.joinChatRoom(chatRoomId, user);
-    return new SuccessResponse('You have Joined Successfully');
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
-  @Post(":chatRoomId/leave")
-  async leaveChatRoom(
-    @Param('chatRoomId') chatRoomId: string,
-    @CurrentUser() user: UserDocument, 
-  ) {
-    await this.chatRoomService.leaveChatRoom(chatRoomId, user);
-    return new SuccessResponse('You have left Successfully');
-  }
-
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER)
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
   @Get()
   async getChatRooms(
     @Query() payload: GetChatRoomsDto,
@@ -67,17 +36,55 @@ export class ChatRoomController {
     return new SuccessResponse('Chat Rooms Fetched Successfully', chatRooms);
   }
 
-  @UseGuards(AccessTokenGuard)
-  @Roles(AccountType.USER, AccountType.ADMIN)
-  @Get("category")
-  async getChatRoomCategories() {
-    const response = await this.chatRoomService.getChatRoomCategories();
-    return new SuccessResponse('Chat Room Categories Fetched Successfully', response);
+  // ---- Mutation routes ----
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.ADMIN)
+  @Post('category')
+  async createChatRoomCategory(
+    @Body() createCategoryDto: CreateChatRoomCategoryDto, 
+    @CurrentUser() user: UserDocument
+  ) {
+    const conversation = await this.chatRoomService.createChatRoomCategory(createCategoryDto, user);
+    return new SuccessResponse('Chat Room Category created Successfully', conversation);
   }
 
-  @UseGuards(AccessTokenGuard)
-  @Get(":chatRoomId")
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @FormDataRequest({ storage: FileSystemStoredFile })
+  @Post()
+  async createChatRoom(@Body() createChatRoomDto: CreateChatRoomDto, @CurrentUser() user: UserDocument) {
+    const conversation = await this.chatRoomService.createChatRoom(createChatRoomDto, user);
+    return new SuccessResponse('Chat Room created Successfully', conversation);
+  }
+
+  // ---- Dynamic /:chatRoomId routes LAST ----
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
   @Roles(AccountType.USER)
+  @Post(':chatRoomId/join')
+  async joinChatRoom(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument, 
+  ) {
+    await this.chatRoomService.joinChatRoom(chatRoomId, user);
+    return new SuccessResponse('You have Joined Successfully');
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER)
+  @Post(':chatRoomId/leave')
+  async leaveChatRoom(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument, 
+  ) {
+    await this.chatRoomService.leaveChatRoom(chatRoomId, user);
+    return new SuccessResponse('You have left Successfully');
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Get(':chatRoomId')
   async getChatRoomInfo(
     @Param('chatRoomId') chatRoomId: string,
     @CurrentUser() user: UserDocument, 
@@ -86,10 +93,10 @@ export class ChatRoomController {
     return new SuccessResponse('ChatRoom Fetched Successfully', chatRoom);
   }
 
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard, RolesGuard)
   @Roles(AccountType.USER)
-  @Get(":chatRoomId/members")
-  async getMessages(
+  @Get(':chatRoomId/members')
+  async getChatRoomMembers(
     @Param('chatRoomId') chatRoomId: string,
     @Query() payload: IFilterDto,
     @CurrentUser() user: UserDocument, 

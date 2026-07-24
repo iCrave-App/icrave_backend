@@ -28,3 +28,8 @@ export class AuditLog {
 }
 
 export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);
+
+// Performance indexes
+AuditLogSchema.index({ createdAt: -1 }); // sort by most recent
+AuditLogSchema.index({ admin: 1 });
+AuditLogSchema.index({ module: 1, severity: 1 });

@@ -16,6 +16,15 @@ export class UserNotificationPreferenceRepository extends AbstractRepository<Use
     return await this.model.find({ userId }).populate('settingId').exec();
   }
 
+  /** Batch query: fetch preferences for multiple users in a single DB call */
+  async findPreferencesForUsers(userIds: Types.ObjectId[]): Promise<UserNotificationPreferenceDocument[]> {
+    return await this.model
+      .find({ userId: { $in: userIds } })
+      .populate('settingId')
+      .lean()
+      .exec() as unknown as UserNotificationPreferenceDocument[];
+  }
+
   async updatePreference(userId: Types.ObjectId, settingId: Types.ObjectId, isEnabled: boolean): Promise<UserNotificationPreferenceDocument> {
     return await this.model.findOneAndUpdate(
       { userId, settingId },
@@ -33,4 +42,4 @@ export class UserNotificationPreferenceRepository extends AbstractRepository<Use
     
     await this.model.insertMany(preferences, { ordered: false });
   }
-}
+}
