@@ -47,3 +47,8 @@ export class Message {
 }
 
 export const MessageSchema = SchemaFactory.createForClass(Message);
+
+// Performance indexes
+MessageSchema.index({ conversation: 1, createdAt: -1 }); // fast chat history fetch
+MessageSchema.index({ sender: 1 });
+MessageSchema.index({ receiver: 1 });

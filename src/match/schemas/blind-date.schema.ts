@@ -143,7 +143,9 @@ export class BlindDateRequest {
 export const BlindDateRequestSchema = SchemaFactory.createForClass(BlindDateRequest);
 
 // Create indexes for efficient querying
-BlindDateRequestSchema.index({ userId: 1, status: 1 });
+BlindDateRequestSchema.index({ requesterId: 1, status: 1 }); // fixed: was userId (non-existent field)
+BlindDateRequestSchema.index({ requesterId: 1, createdAt: -1 }); // pagination by requester
 BlindDateRequestSchema.index({ selectedMatchId: 1, status: 1 });
 BlindDateRequestSchema.index({ status: 1, processingStarted: 1, createdAt: 1 });
 BlindDateRequestSchema.index({ status: 1, confirmedDate: 1 });
+

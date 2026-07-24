@@ -67,7 +67,7 @@ export class MatchService {
     }
   }
 
-  private async calculateMatchScore(user1: UserDocument, user2: UserDocument): Promise<{
+  private async calculateMatchScore(user1: UserDocument, user2: UserDocument, cachedQuestions: any[] = []): Promise<{
     total: number;
     interestScore: number;
     questionScore: number;
@@ -78,12 +78,8 @@ export class MatchService {
     const interestScore = this.calculateInterestScore(user1, user2);
     const distanceScore = this.calculateDistanceScore(user1, user2);
 
-    // const questionScore = await this.calculateQuestionCompatibility(user1.onboardingResponses, user2.onboardingResponses);
-    // const popularityScore = await this.calculatePopularityScore(user2._id.toString());
-    // const activityScore = await this.calculateActivityScore(user2._id.toString());
-
     const [questionScore, popularityScore, activityScore] = await Promise.all([
-      this.calculateQuestionCompatibility(user1.onboardingResponses, user2.onboardingResponses),
+      this.calculateQuestionCompatibility(user1.onboardingResponses, user2.onboardingResponses, cachedQuestions),
       this.calculatePopularityScore(user2._id.toString()),
       this.calculateActivityScore(user2._id.toString())
     ]);
@@ -103,12 +99,11 @@ export class MatchService {
 
   private async calculateQuestionCompatibility(
     responses1: IOnboardingResponseModel[],
-    responses2: IOnboardingResponseModel[]
+    responses2: IOnboardingResponseModel[],
+    questions: any[] // pre-fetched to avoid N+1
   ): Promise<number> {
     let totalScore = 0;
     let totalWeight = 0;
-
-    const questions = await this.onboardingQuestionRepository.find({});
 
     for (const response1 of responses1) {
       const response2 = responses2.find(r =>
@@ -209,9 +204,12 @@ export class MatchService {
       return;
     }
 
+    // Fetch questions ONCE before loop — eliminates N+1 (was 500 DB calls per user)
+    const allQuestions = await this.onboardingQuestionRepository.find({});
+
     const matchScores = await Promise.all(
       potentialMatches.map(async match => {
-        const score = await this.calculateMatchScore(user, match);
+        const score = await this.calculateMatchScore(user, match, allQuestions);
 
         return {
           userId: convertToObjectId(user._id.toString()),
