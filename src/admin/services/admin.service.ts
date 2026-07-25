@@ -103,6 +103,23 @@ export class AdminService {
     );
   }
 
+  async toggleUserStatus(userId: string): Promise<any> {
+    const user = await this.usersRepository.findOne({ _id: new Types.ObjectId(userId) });
+    if (!user) return null;
+    const newStatus = user.accountStatus === 'active' ? 'inactive' : 'active';
+    return await this.usersRepository.findOneAndUpdate(
+      { _id: new Types.ObjectId(userId) },
+      { accountStatus: newStatus }
+    );
+  }
+
+  async getConversationMessages(conversationId: string): Promise<any[]> {
+    return await this.messageRepository.find(
+      { conversationId: new Types.ObjectId(conversationId) },
+      { sort: { createdAt: 1 } }
+    );
+  }
+
   async getDashboardStats(): Promise<any> {
     const totalUsers = await this.usersRepository.countDocuments({ deleted: false });
     const activeUsers = await this.usersRepository.countDocuments({ deleted: false, accountStatus: 'active' });
