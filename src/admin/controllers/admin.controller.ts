@@ -84,6 +84,20 @@ export class AdminController {
     return new SuccessResponse('User Unverified Successfully', result);
   }
 
+  @Patch('users/:userId/status')
+  async toggleUserStatus(@Param('userId') userId: string) {
+    const result = await this.adminService.toggleUserStatus(userId);
+    return new SuccessResponse('User Status Toggled Successfully', result);
+  }
+
+  @Get('chat/conversations/:conversationId/messages')
+  async getConversationMessagesAdmin(
+    @Param('conversationId') conversationId: string,
+  ) {
+    const messages = await this.adminService.getConversationMessages(conversationId);
+    return new SuccessResponse('Messages Fetched Successfully', messages);
+  }
+
   @Get('revenue/stats')
   async getRevenueStats() {
     const stats = await this.adminService.getRevenueStats();
