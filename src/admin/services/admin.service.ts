@@ -158,20 +158,36 @@ export class AdminService {
   }
 
   async getPendingBlindDates(): Promise<any[]> {
-    return await this.blindDateRequestRepository.find({ status: 'pending' }, { sort: { createdAt: -1 } });
+    return await (this.blindDateRequestRepository as any).model
+      .find({ status: { $regex: /^PENDING$/i } })
+      .populate('requesterId', 'firstName lastName username pictures age address gender')
+      .sort({ createdAt: -1 })
+      .exec();
   }
 
   async getRecentBlindDates(): Promise<any[]> {
-    return await this.blindDateRequestRepository.find({ status: { $ne: 'pending' } }, { sort: { createdAt: -1 } });
+    return await (this.blindDateRequestRepository as any).model
+      .find({ status: { $ne: 'PENDING' } })
+      .populate('requesterId', 'firstName lastName username pictures age address gender')
+      .sort({ createdAt: -1 })
+      .exec();
   }
 
   async getBlindDateStats(): Promise<any> {
     const total = await this.blindDateRequestRepository.countDocuments({});
-    const pending = await this.blindDateRequestRepository.countDocuments({ status: 'pending' });
-    const active = await this.blindDateRequestRepository.countDocuments({ status: 'active' });
-    const completed = await this.blindDateRequestRepository.countDocuments({ status: 'completed' });
-    const cancelled = await this.blindDateRequestRepository.countDocuments({ status: 'cancelled' });
-    return { total, pending, active, completed, cancelled };
+    const pending = await this.blindDateRequestRepository.countDocuments({ status: { $regex: /^PENDING$/i } });
+    const matchesToday = await this.blindDateRequestRepository.countDocuments({ 
+      createdAt: { $gte: new Date(new Date().setHours(0,0,0,0)) } 
+    });
+    const active = await this.blindDateRequestRepository.countDocuments({ status: { $in: ['MATCHES_SUGGESTED', 'MATCH_SELECTED', 'MATCH_ACCEPTED', 'CONFIRMED', 'PLANNING'] } });
+    const completed = await this.blindDateRequestRepository.countDocuments({ status: 'COMPLETED' });
+    
+    return {
+      pendingMatches: pending,
+      matchesToday,
+      successRate: total > 0 ? Math.round(((completed + active) / total) * 100) : 100,
+      activeDates: active
+    };
   }
 
   async getAllConversations(): Promise<any[]> {
