@@ -129,10 +129,12 @@ export class ChatRoomRepository extends AbstractRepository<ChatRoomDocument> {
               agoraUsername: "$createdBy.agoraUsername",
               address: "$createdBy.address",
               pictures: "$createdBy.pictures",
-            }
+            },
+            createdAt: 1,
+            updatedAt: 1
           }
         },
-        { $sort: { 'updatedAt': -1 } }
+        { $sort: { 'createdAt': -1 } }
       );
   
       if (roomId) {

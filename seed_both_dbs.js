@@ -35,7 +35,9 @@ const categoriesToSeed = [
       { name: "Foodies & Chefs", description: "Recipes, restaurant recs, and food adventures." },
       { name: "Tech & Startups", description: "Coders, founders, and tech enthusiasts talking future." },
       { name: "Movie Buffs", description: "From Hollywood blockbusters to indie cinema." },
-      { name: "Travel Explorers", description: "Wanderlust stories and tips for your next trip." }
+      { name: "Travel Explorers", description: "Wanderlust stories and tips for your next trip." },
+      { name: "Games", description: "Discuss, play, and connect over video games, board games, and esports." },
+      { name: "Trending", description: "What's hot right now? Viral topics, internet trends, and pop culture." }
     ]
   },
   {
@@ -46,7 +48,51 @@ const categoriesToSeed = [
       { name: "Casual Chat", description: "Easygoing chats with no pressure." },
       { name: "Deep Conversations", description: "Skip the small talk. Let's discuss life's big questions." },
       { name: "LGBTQ+ Space", description: "Safe, inclusive, and pride-filled lounge." },
-      { name: "Night Owls", description: "Late-night chats for those who stay up till dawn." }
+      { name: "Night Owls", description: "Late-night chats for those who stay up till dawn." },
+      { name: "Flirts", description: "Playful banter, dating chats, and romantic connections." },
+      { name: "Party", description: "Celebrate, host, and talk about parties, events, and nightlife." },
+      { name: "Hangout", description: "A casual space to chill, meet friends, and have relaxed conversations." }
+    ]
+  },
+  {
+    name: "Sports",
+    description: "All things athletics, football, leagues, and tournaments",
+    rooms: [
+      { name: "Soccer", description: "The beautiful game! Discuss leagues, tournaments, and world football." },
+      { name: "EPL", description: "English Premier League matches, banter, scores, and table updates." },
+      { name: "Laliga", description: "Spanish football action, Real Madrid, Barcelona, and more." }
+    ]
+  },
+  {
+    name: "Faith & Religion",
+    description: "Spiritual discussions, faith, and religious fellowships",
+    rooms: [
+      { name: "Christianity", description: "Fellowship, bible study, faith sharing, and encouragement." },
+      { name: "Islam", description: "Faith, teachings, community discussions, and reflection." }
+    ]
+  },
+  {
+    name: "Language & Culture",
+    description: "Connect through languages, traditions, and cultural heritage",
+    rooms: [
+      { name: "Hindi", description: "Connect, chat, and learn in Hindi language and culture." }
+    ]
+  },
+  {
+    name: "News & Politics",
+    description: "Discuss news, current affairs, politics, and world events",
+    rooms: [
+      { name: "Politics", description: "Debate and discuss local and international politics, policies, and governance." },
+      { name: "News", description: "Stay updated on global breaking news, headlines, and general events." },
+      { name: "Foreign news", description: "Global news, foreign affairs, international relations, and world updates." }
+    ]
+  },
+  {
+    name: "Business & Finance",
+    description: "Entrepreneurship, investing, forex trading, and career advice",
+    rooms: [
+      { name: "Business", description: "Professional networking, business ideas, entrepreneurship, and strategy." },
+      { name: "Forex", description: "FX trading, analysis, currency charts, and financial markets." }
     ]
   }
 ];
