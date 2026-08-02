@@ -179,6 +179,8 @@ async function seed() {
         const avatarUrl = avatarMap[roomData.name] || `https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&h=150&fit=crop`;
 
         if (!existingRoom) {
+          const themes = ['Sunset', 'Midnight', 'Neon', 'Gold'];
+          const vibeTheme = themes[totalRoomsSeeded % themes.length];
           await RoomColl.insertOne({
             roomName: roomData.name,
             description: roomData.description,
@@ -191,10 +193,11 @@ async function seed() {
             category: category._id,
             memberCount: 0,
             isActive: true,
+            vibeTheme: vibeTheme,
             createdAt: new Date(),
             updatedAt: new Date()
           });
-          console.log(`  -> Created Room: "${roomData.name}" under category "${catData.name}"`);
+          console.log(`  -> Created Room: "${roomData.name}" under category "${catData.name}" with theme "${vibeTheme}"`);
         } else {
           await RoomColl.updateOne(
             { _id: existingRoom._id },

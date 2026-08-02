@@ -213,4 +213,46 @@ export class BlindDateController {
     const result = await this.blindDateService.getSuggestedVenues(user, id);
     return new SuccessResponse('Suggested venues retrieved', result);
   }
+
+  @Post('speed/queue')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  async joinOrCheckSpeedQueue(
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.blindDateService.joinOrCheckSpeedQueue(user);
+    return new SuccessResponse('Speed date queue checked', result);
+  }
+
+  @Post('speed/leave')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  async leaveSpeedQueue(
+    @CurrentUser() user: UserDocument,
+  ) {
+    await this.blindDateService.leaveSpeedQueue(user);
+    return new SuccessResponse('Left speed date queue successfully');
+  }
+
+  @Post('speed/reveal')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  async revealSpeedProfile(
+    @Body('channelId') channelId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.blindDateService.revealSpeedProfile(user, channelId);
+    return new SuccessResponse('Profile reveal updated', result);
+  }
+
+  @Get('speed/session/:channelId')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  async getSpeedSession(
+    @Param('channelId') channelId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.blindDateService.getSpeedSession(user, channelId);
+    return new SuccessResponse('Speed session details retrieved', result);
+  }
 }

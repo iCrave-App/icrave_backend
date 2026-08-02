@@ -4,7 +4,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
-import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto, UpdateUserProfileDto, UploadVerificationSelfieDto } from '../dto';
+import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto, UpdateUserProfileDto, UploadVerificationSelfieDto, UploadVoiceBioDto } from '../dto';
 import { CompleteUserProfileDto } from '../dto/complete-user-profile.dto';
 import { AccountType } from '../enums/account-type.enum';
 import { UserDocument } from '../schemas/user.schema';
@@ -88,6 +88,19 @@ export class UserProfileController {
   ) {
     const response = await this.userProfileService.uploadVerificationSelfie(user, payload.image);
     return new SuccessResponse('Verification Selfie Uploaded Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("voice-bio")
+  @FormDataRequest({ storage: FileSystemStoredFile })
+  async uploadVoiceBio(
+    @CurrentUser() user: UserDocument,
+    @Body() payload: UploadVoiceBioDto
+  ) {
+    const duration = payload.duration ? parseInt(payload.duration, 10) : 0;
+    const response = await this.userProfileService.uploadVoiceBio(user, payload.file, duration);
+    return new SuccessResponse('Voice Bio Uploaded Successfully', response);
   }
 }
 

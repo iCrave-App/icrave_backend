@@ -1,7 +1,8 @@
 import { convertToObjectId } from 'src/common/helpers/helpers';
 import { Injectable, Logger, NotFoundException, BadRequestException, Body } from '@nestjs/common';
 import axios from 'axios';
-import { Types } from 'mongoose';
+import { Types, Model } from 'mongoose';
+import { InjectModel } from '@nestjs/mongoose';
 import {
   CreateBlindDateRequestDto,
   SelectBlindDateMatchDto,
@@ -13,7 +14,7 @@ import { BlindDateStatus, BlindDateVenueType, DateType, MatchStatus } from '../e
 import { BlindDateRequestRepository, UserBlockRepository } from '../repositories';
 import { AgePreferenceType } from '../enums';
 import { UserDocument } from 'src/users/schemas';
-import { BlindDateRequestDocument, BlindDatePreferences } from '../schemas';
+import { BlindDateRequestDocument, BlindDatePreferences, SpeedDateQueue, SpeedDateQueueDocument, SpeedDateSession, SpeedDateSessionDocument } from '../schemas';
 import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { PhysicalAppearanceRepository, UsersRepository } from 'src/users/repositories';
 import { IOnboardingResponseModel, IOnboardingResponses } from 'src/users/interfaces';
@@ -41,7 +42,9 @@ export class BlindDateService {
     private readonly usersBlockRepository: UserBlockRepository,
     private eventEmitter: EventEmitter2,
     private readonly blindDateRequestRepository: BlindDateRequestRepository,
-    private readonly notificationHelper: NotificationHelper
+    private readonly notificationHelper: NotificationHelper,
+    @InjectModel(SpeedDateQueue.name) private readonly speedDateQueueModel: Model<SpeedDateQueueDocument>,
+    @InjectModel(SpeedDateSession.name) private readonly speedDateSessionModel: Model<SpeedDateSessionDocument>,
   ) { }
 
   async createBlindDateRequest(
@@ -1697,6 +1700,143 @@ export class BlindDateService {
         return 'park';
       default:
         return 'restaurant';
+    }
+  }
+
+  async joinOrCheckSpeedQueue(user: UserDocument): Promise<any> {
+    try {
+      const userId = user._id;
+
+      const activeSession = await this.speedDateSessionModel.findOne({
+        $or: [{ userA: userId }, { userB: userId }],
+        isCompleted: false,
+      }).populate('userA userB').exec();
+
+      if (activeSession) {
+        const partner = (activeSession.userA['_id']?.toString() === userId.toString()
+          ? activeSession.userB
+          : activeSession.userA) as any;
+
+        return {
+          status: 'matched',
+          channelId: activeSession.channelId,
+          partner: {
+            _id: partner._id,
+            firstName: partner.firstName,
+            avatar: partner.pictures?.[0]?.url || partner.verificationSelfie || '',
+            bio: partner.bio || '',
+            age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
+            address: partner.address || '',
+          },
+        };
+      }
+
+      let queueEntry = await this.speedDateQueueModel.findOne({ userId }).exec();
+      if (!queueEntry) {
+        const lookingFor = user.gender === 'male' ? 'female' : 'male';
+        queueEntry = await this.speedDateQueueModel.create({
+          userId,
+          gender: user.gender,
+          lookingFor,
+        });
+      }
+
+      const match = await this.speedDateQueueModel.findOne({
+        userId: { $ne: userId },
+        gender: queueEntry.lookingFor,
+        lookingFor: queueEntry.gender,
+      }).exec();
+
+      if (match) {
+        const channelId = `speed_date_${Date.now()}_${userId}_${match.userId}`;
+
+        await this.speedDateSessionModel.create({
+          userA: userId,
+          userB: match.userId,
+          channelId,
+        });
+
+        await this.speedDateQueueModel.deleteOne({ userId });
+        await this.speedDateQueueModel.deleteOne({ userId: match.userId });
+
+        const matchUser = await this.usersRepository.findOne({ _id: match.userId });
+
+        return {
+          status: 'matched',
+          channelId,
+          partner: {
+            _id: matchUser._id,
+            firstName: matchUser.firstName,
+            avatar: matchUser.pictures?.[0]?.url || matchUser.verificationSelfie || '',
+            bio: matchUser.bio || '',
+            age: matchUser.dob ? (new Date().getFullYear() - new Date(matchUser.dob).getFullYear()) : 25,
+            address: matchUser.address || '',
+          },
+        };
+      }
+
+      return {
+        status: 'waiting',
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async leaveSpeedQueue(user: UserDocument): Promise<void> {
+    try {
+      await this.speedDateQueueModel.deleteOne({ userId: user._id });
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async revealSpeedProfile(user: UserDocument, channelId: string): Promise<any> {
+    try {
+      const userId = user._id;
+      const session = await this.speedDateSessionModel.findOne({ channelId, isCompleted: false }).exec();
+      if (!session) {
+        throw new NotFoundException('Active speed date session not found');
+      }
+
+      if (session.userA.toString() === userId.toString()) {
+        session.userARevealed = true;
+      } else if (session.userB.toString() === userId.toString()) {
+        session.userBRevealed = true;
+      }
+
+      await session.save();
+
+      return {
+        userARevealed: session.userARevealed,
+        userBRevealed: session.userBRevealed,
+        bothRevealed: session.userARevealed && session.userBRevealed,
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async getSpeedSession(user: UserDocument, channelId: string): Promise<any> {
+    try {
+      const session = await this.speedDateSessionModel.findOne({ channelId }).exec();
+      if (!session) {
+        throw new NotFoundException('Speed date session not found');
+      }
+
+      return {
+        channelId: session.channelId,
+        userARevealed: session.userARevealed,
+        userBRevealed: session.userBRevealed,
+        bothRevealed: session.userARevealed && session.userBRevealed,
+        isCompleted: session.isCompleted,
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
     }
   }
 }

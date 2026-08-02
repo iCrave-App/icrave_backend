@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException, OnModuleInit } from '@nestjs/common';
-import mongoose from 'mongoose';
+import mongoose, { Model } from 'mongoose';
+import { InjectModel } from '@nestjs/mongoose';
 import { IFilterDto } from 'src/common/dto/filter.dto';
 import { UserDocument } from '../../users/schemas/user.schema';
 import { CreateChatRoomCategoryDto, CreateChatRoomDto, GetChatRoomsDto } from '../dto';
@@ -11,6 +12,8 @@ import { IAgoraCreateChatGroupRequest } from 'src/common/interfaces';
 import { ChatRoomMemberRole, ChatRoomType } from '../enums';
 import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { ChatRoomCategoryRepository } from '../repositories/chat-room-category.repository';
+import { TriviaQuestion, TriviaQuestionDocument } from '../schemas/trivia-question.schema';
+import { GroupTriviaGame, GroupTriviaGameDocument } from '../schemas/group-trivia-game.schema';
 
 @Injectable()
 export class ChatRoomService implements OnModuleInit {
@@ -23,6 +26,8 @@ export class ChatRoomService implements OnModuleInit {
     private readonly chatRoomMemberRepository: ChatRoomMemberRepository,
     private readonly agoraProvider: AgoraProvider,
     private readonly transactionHelperService: TransactionHelperService,
+    @InjectModel(TriviaQuestion.name) private readonly triviaQuestionModel: Model<TriviaQuestionDocument>,
+    @InjectModel(GroupTriviaGame.name) private readonly groupTriviaGameModel: Model<GroupTriviaGameDocument>,
   ) {}
 
   async createChatRoom(CreateChatRoomDto: CreateChatRoomDto, user: UserDocument) {
@@ -316,6 +321,9 @@ export class ChatRoomService implements OnModuleInit {
       this.seedDefaultRooms().catch(err => {
         this.logger.error('Error seeding default rooms:', err);
       });
+      this.seedTriviaQuestions().catch(err => {
+        this.logger.error('Error seeding default trivia questions:', err);
+      });
     } catch (error) {
       this.logger.error('Failed to trigger seeding:', error);
     }
@@ -450,6 +458,9 @@ export class ChatRoomService implements OnModuleInit {
             this.logger.warn(`Agora group creation failed for room "${roomData.name}", using fallback groupId. Error: ${agoraErr.message}`);
           }
 
+          const themes = ['Sunset', 'Midnight', 'Neon', 'Gold'];
+          const vibeTheme = themes[Math.floor(Math.random() * themes.length)];
+
           await this.chatRoomRepository.create({
             roomName: roomData.name,
             description: roomData.description,
@@ -459,12 +470,176 @@ export class ChatRoomService implements OnModuleInit {
             createdBy: systemUserObjectId,
             category: category._id,
             memberCount: 0,
-            isActive: true
-          });
-          this.logger.log(`Seeded room: ${roomData.name} under category: ${catData.name}`);
+            isActive: true,
+            vibeTheme: vibeTheme
+          } as any);
+          this.logger.log(`Seeded room: ${roomData.name} with theme: ${vibeTheme}`);
         }
       }
     }
     this.logger.log('ChatRoom self-seeding completed successfully!');
+  }
+
+  async seedTriviaQuestions() {
+    try {
+      const count = await this.triviaQuestionModel.countDocuments();
+      if (count === 0) {
+        this.logger.log('Seeding default trivia questions...');
+        const questions = [
+          {
+            question: "Which planet in our solar system is known for its beautiful rings?",
+            options: ["Mars", "Saturn", "Jupiter", "Neptune"],
+            correctAnswerIndex: 1,
+            category: "Science",
+          },
+          {
+            question: "Who painted the famous artwork 'Mona Lisa'?",
+            options: ["Vincent van Gogh", "Pablo Picasso", "Leonardo da Vinci", "Claude Monet"],
+            correctAnswerIndex: 2,
+            category: "Art",
+          },
+          {
+            question: "What is the capital city of France?",
+            options: ["London", "Berlin", "Rome", "Paris"],
+            correctAnswerIndex: 3,
+            category: "Geography",
+          },
+          {
+            question: "Which element has the chemical symbol 'O'?",
+            options: ["Gold", "Oxygen", "Osmium", "Iron"],
+            correctAnswerIndex: 1,
+            category: "Science",
+          },
+          {
+            question: "How many bones are there in an adult human body?",
+            options: ["186", "206", "226", "256"],
+            correctAnswerIndex: 1,
+            category: "Science",
+          },
+          {
+            question: "Which singer is known as the 'Queen of Pop'?",
+            options: ["Madonna", "Beyoncé", "Lady Gaga", "Taylor Swift"],
+            correctAnswerIndex: 0,
+            category: "Music",
+          },
+        ];
+        await this.triviaQuestionModel.insertMany(questions);
+        this.logger.log('Trivia questions seeded successfully!');
+      }
+    } catch (err) {
+      this.logger.error('Error seeding trivia questions:', err);
+    }
+  }
+
+  async getRoomTrivia(chatRoomId: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+
+      const room = await this.chatRoomRepository.findOne({ _id: roomId });
+      if (!room) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      let game = await this.groupTriviaGameModel.findOne({ roomId }).exec();
+      const now = new Date();
+
+      if (!game || game.expiresAt < now) {
+        const count = await this.triviaQuestionModel.countDocuments();
+        if (count === 0) {
+          await this.seedTriviaQuestions();
+        }
+
+        const totalQuestions = await this.triviaQuestionModel.countDocuments();
+        const randomIdx = Math.floor(Math.random() * (totalQuestions || 1));
+        const question = await this.triviaQuestionModel.findOne().skip(randomIdx).exec();
+
+        if (!question) {
+          throw new BadRequestException('No trivia questions available');
+        }
+
+        const expiresAt = new Date(Date.now() + 30 * 1000);
+
+        if (game) {
+          game.questionId = question._id as any;
+          game.questionText = question.question;
+          game.options = question.options;
+          game.expiresAt = expiresAt;
+          game.answers = [];
+          await game.save();
+        } else {
+          game = await this.groupTriviaGameModel.create({
+            roomId,
+            questionId: question._id,
+            questionText: question.question,
+            options: question.options,
+            expiresAt,
+            answers: [],
+          });
+        }
+      }
+
+      return {
+        questionId: game.questionId,
+        questionText: game.questionText,
+        options: game.options,
+        expiresAt: game.expiresAt,
+        answersCount: game.answers.length,
+        userHasAnswered: game.answers.some(a => a.userId.toString() === user._id.toString()),
+        leaderboard: game.answers.map(a => ({
+          username: a.username,
+          isCorrect: a.isCorrect,
+        })),
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async answerRoomTrivia(chatRoomId: string, answerIndex: number, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const game = await this.groupTriviaGameModel.findOne({ roomId }).exec();
+      if (!game) {
+        throw new NotFoundException('No active trivia game found for this room');
+      }
+
+      const now = new Date();
+      if (game.expiresAt < now) {
+        throw new BadRequestException('Trivia game has expired');
+      }
+
+      if (game.answers.some(a => a.userId.toString() === user._id.toString())) {
+        throw new BadRequestException('You have already answered this trivia question');
+      }
+
+      const question = await this.triviaQuestionModel.findById(game.questionId).exec();
+      if (!question) {
+        throw new NotFoundException('Trivia question definition not found');
+      }
+
+      const isCorrect = question.correctAnswerIndex === answerIndex;
+
+      game.answers.push({
+        userId: user._id,
+        username: user.firstName || 'Craver',
+        answerIndex,
+        isCorrect,
+      });
+
+      await game.save();
+
+      return {
+        isCorrect,
+        correctAnswerIndex: question.correctAnswerIndex,
+        leaderboard: game.answers.map(a => ({
+          username: a.username,
+          isCorrect: a.isCorrect,
+        })),
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
   }
 }

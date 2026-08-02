@@ -105,4 +105,26 @@ export class ChatRoomController {
     return new SuccessResponse('Chat Room Members Fetched Successfully', members);
   }
 
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER)
+  @Get(':chatRoomId/trivia')
+  async getRoomTrivia(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.getRoomTrivia(chatRoomId, user);
+    return new SuccessResponse('Room trivia fetched successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER)
+  @Post(':chatRoomId/trivia/answer')
+  async answerRoomTrivia(
+    @Param('chatRoomId') chatRoomId: string,
+    @Body('answerIndex') answerIndex: number,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.answerRoomTrivia(chatRoomId, answerIndex, user);
+    return new SuccessResponse('Trivia answer submitted successfully', result);
+  }
 }

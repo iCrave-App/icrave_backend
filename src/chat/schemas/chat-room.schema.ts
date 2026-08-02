@@ -32,6 +32,9 @@ export class ChatRoom {
 
   @Prop({ type: Boolean, default: true })
   isActive: boolean;
+
+  @Prop({ type: String, default: 'Sunset' })
+  vibeTheme: string;
 }
 
 export const ChatRoomSchema = SchemaFactory.createForClass(ChatRoom);

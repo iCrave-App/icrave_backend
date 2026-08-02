@@ -47,7 +47,7 @@ export class UsersController {
   @UseGuards(AccessTokenGuard)
   @Get("/token/rtc")
   async getRtcToken(@CurrentUser() user: UserDocument, @Query() payload: RTCTokenDto) {
-    const profile = await this.usersService.generateRtcToken(user, payload.receiverId);
+    const profile = await this.usersService.generateRtcToken(user, payload.receiverId, payload.channelName);
     return new SuccessResponse('RTC Token Fetched Successfully', profile);
   }
 

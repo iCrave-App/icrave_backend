@@ -481,4 +481,25 @@ export class UserProfileService {
       ExceptionHelper.handleException(error);
     }
   }
+
+  async uploadVoiceBio(user: UserDocument, audioFile: any, duration?: number): Promise<any> {
+    try {
+      const uploadedFile = await this.cloudinaryService.uploadFile(audioFile);
+      const url = uploadedFile?.url || "";
+
+      if (!url) {
+        throw new BadRequestException("Failed to upload voice bio");
+      }
+
+      return await this.usersRepository.findOneAndUpdate(
+        { _id: user._id },
+        {
+          voiceBioUrl: url,
+          voiceBioDuration: duration || 0
+        }
+      );
+    } catch (error) {
+      ExceptionHelper.handleException(error);
+    }
+  }
 }

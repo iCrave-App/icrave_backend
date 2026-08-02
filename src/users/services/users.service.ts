@@ -58,9 +58,13 @@ export class UsersService {
     }
   }
 
-  async generateRtcToken(user: UserDocument, receiverId: string) {
+  async generateRtcToken(user: UserDocument, receiverId?: string, customChannelName?: string) {
     try {
-      if(user._id.toString() === receiverId) return null;
+      if (customChannelName) {
+        const token = this.agoraProvider.generateRtcToken(customChannelName);
+        return { token, channelName: customChannelName };
+      }
+      if(!receiverId || user._id.toString() === receiverId) return null;
       const channelName = generateAgoraChannelName(user._id.toString(), receiverId);
       const token = this.agoraProvider.generateRtcToken(channelName);
       return { token, channelName };

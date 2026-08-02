@@ -48,6 +48,12 @@ export class User {
   @Prop({ type: Number, default: 0 })
   verificationRejectionCount: number;
 
+  @Prop({ type: String, default: null })
+  voiceBioUrl?: string;
+
+  @Prop({ type: Number, default: 0 })
+  voiceBioDuration?: number;
+
   @Prop({ type: String, enum: AccountType, default: AccountType.USER })
   accountType: AccountType;
 
