@@ -84,6 +84,12 @@ export class AdminController {
     return new SuccessResponse('User Unverified Successfully', result);
   }
 
+  @Post('users/:userId/verify/reject')
+  async rejectUserVerification(@Param('userId') userId: string) {
+    const result = await this.adminService.rejectUserVerification(userId);
+    return new SuccessResponse('User Verification Rejected Successfully', result);
+  }
+
   @Patch('users/:userId/status')
   async toggleUserStatus(@Param('userId') userId: string) {
     const result = await this.adminService.toggleUserStatus(userId);

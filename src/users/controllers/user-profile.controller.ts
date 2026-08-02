@@ -4,7 +4,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AccessTokenGuard } from 'src/common/guards/accessToken.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
-import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto, UpdateUserProfileDto } from '../dto';
+import { GetOnboardingQuestionDto, GetPhysicalAppearanceDto, UpdateLocationDto, UpdateUserProfileDto, UploadVerificationSelfieDto } from '../dto';
 import { CompleteUserProfileDto } from '../dto/complete-user-profile.dto';
 import { AccountType } from '../enums/account-type.enum';
 import { UserDocument } from '../schemas/user.schema';
@@ -76,6 +76,18 @@ export class UserProfileController {
   async seedData() {
     // const profile = await this.userProfileService.seedDummyData()
     return new SuccessResponse('Data Seeded Successfully');
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("verify-liveliness")
+  @FormDataRequest({ storage: FileSystemStoredFile })
+  async uploadVerificationSelfie(
+    @CurrentUser() user: UserDocument,
+    @Body() payload: UploadVerificationSelfieDto
+  ) {
+    const response = await this.userProfileService.uploadVerificationSelfie(user, payload.image);
+    return new SuccessResponse('Verification Selfie Uploaded Successfully', response);
   }
 }
 
