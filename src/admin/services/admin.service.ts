@@ -92,14 +92,47 @@ export class AdminService {
   async verifyUser(userId: string): Promise<any> {
     return await this.usersRepository.findOneAndUpdate(
       { _id: new Types.ObjectId(userId) },
-      { isVerified: true }
+      { 
+        isVerified: true,
+        verificationStatus: 'approved',
+        verificationRejectionCount: 0
+      }
+    );
+  }
+
+  async rejectUserVerification(userId: string): Promise<any> {
+    const user = await this.usersRepository.findOne({ _id: new Types.ObjectId(userId) });
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    const nextRejectionCount = (user.verificationRejectionCount || 0) + 1;
+    const isSuspended = nextRejectionCount >= 2;
+
+    const update: any = {
+      isVerified: false,
+      verificationStatus: 'rejected',
+      verificationRejectionCount: nextRejectionCount,
+    };
+
+    if (isSuspended) {
+      update.accountStatus = 'suspended';
+    }
+
+    return await this.usersRepository.findOneAndUpdate(
+      { _id: new Types.ObjectId(userId) },
+      update
     );
   }
 
   async unverifyUser(userId: string): Promise<any> {
     return await this.usersRepository.findOneAndUpdate(
       { _id: new Types.ObjectId(userId) },
-      { isVerified: false }
+      { 
+        isVerified: false,
+        verificationStatus: 'none',
+        verificationRejectionCount: 0
+      }
     );
   }
 

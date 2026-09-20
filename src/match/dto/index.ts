@@ -5,3 +5,4 @@ export * from "./user-block.dto";
 export * from "./user-report.dto";
 export * from "./blind-date.dto";
 export * from "./user-unmatch.dto";
+export * from "./flash-craving.dto";

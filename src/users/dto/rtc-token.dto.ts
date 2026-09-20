@@ -1,7 +1,11 @@
-import { IsNotEmpty, IsOptional, IsString } from "class-validator";
+import { IsOptional, IsString } from "class-validator";
 
 export class RTCTokenDto {
   @IsString()
-  @IsNotEmpty()
-  receiverId: string;
+  @IsOptional()
+  receiverId?: string;
+
+  @IsString()
+  @IsOptional()
+  channelName?: string;
 } 

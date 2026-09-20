@@ -81,4 +81,15 @@ export class ChatController {
     return new SuccessResponse('Messages Fetched Successfully', messages);
   }
 
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("icebreakers")
+  async generateIcebreakers(
+    @Body('receiverId') receiverId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const icebreakers = await this.chatService.generateIcebreakers(user._id.toString(), receiverId);
+    return new SuccessResponse('Icebreakers Generated Successfully', icebreakers);
+  }
+
 }

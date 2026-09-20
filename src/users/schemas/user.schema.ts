@@ -39,6 +39,21 @@ export class User {
   @Prop({ default: false })
   isVerified: boolean;
 
+  @Prop({ type: String, default: null })
+  verificationSelfie?: string;
+
+  @Prop({ type: String, enum: ['none', 'pending', 'approved', 'rejected'], default: 'none' })
+  verificationStatus: string;
+
+  @Prop({ type: Number, default: 0 })
+  verificationRejectionCount: number;
+
+  @Prop({ type: String, default: null })
+  voiceBioUrl?: string;
+
+  @Prop({ type: Number, default: 0 })
+  voiceBioDuration?: number;
+
   @Prop({ type: String, enum: AccountType, default: AccountType.USER })
   accountType: AccountType;
 
