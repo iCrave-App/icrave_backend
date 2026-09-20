@@ -14,6 +14,7 @@ import { ExceptionHelper } from 'src/common/helpers/error-handler';
 import { ChatRoomCategoryRepository } from '../repositories/chat-room-category.repository';
 import { TriviaQuestion, TriviaQuestionDocument } from '../schemas/trivia-question.schema';
 import { GroupTriviaGame, GroupTriviaGameDocument } from '../schemas/group-trivia-game.schema';
+import { ChatRoom, ChatRoomDocument } from '../schemas/chat-room.schema';
 
 @Injectable()
 export class ChatRoomService implements OnModuleInit {
@@ -26,6 +27,7 @@ export class ChatRoomService implements OnModuleInit {
     private readonly chatRoomMemberRepository: ChatRoomMemberRepository,
     private readonly agoraProvider: AgoraProvider,
     private readonly transactionHelperService: TransactionHelperService,
+    @InjectModel(ChatRoom.name) private readonly chatRoomModel: Model<ChatRoomDocument>,
     @InjectModel(TriviaQuestion.name) private readonly triviaQuestionModel: Model<TriviaQuestionDocument>,
     @InjectModel(GroupTriviaGame.name) private readonly groupTriviaGameModel: Model<GroupTriviaGameDocument>,
   ) {}
@@ -636,6 +638,365 @@ export class ChatRoomService implements OnModuleInit {
           username: a.username,
           isCorrect: a.isCorrect,
         })),
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  // ================= Live Stage Audio Broadcasting =================
+
+  async startLiveStage(chatRoomId: string, title: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      const channelName = `live_stage_${chatRoomId}`;
+      const token = this.agoraProvider.generateRtcToken(channelName);
+
+      const hostSpeaker = {
+        userId: user._id,
+        role: 'host',
+        joinedAt: new Date(),
+        isMuted: false,
+      };
+
+      chatRoom.isLiveStageActive = true;
+      chatRoom.liveStageTitle = title || `${chatRoom.roomName} Live Stage`;
+      chatRoom.liveStageChannelName = channelName;
+      chatRoom.liveStageHost = user._id;
+      chatRoom.liveStageSpeakers = [hostSpeaker as any];
+      chatRoom.liveStageListenersCount = 1;
+      chatRoom.liveStageHandRaises = [];
+      chatRoom.liveStageStartedAt = new Date();
+
+      await chatRoom.save();
+
+      return {
+        status: 'live_started',
+        roomId: chatRoom._id,
+        roomName: chatRoom.roomName,
+        channelName,
+        token,
+        role: 'host',
+        title: chatRoom.liveStageTitle,
+        host: {
+          _id: user._id,
+          firstName: user.firstName,
+          avatar: user.pictures?.[0]?.url || user.verificationSelfie || '',
+        },
+        speakers: [
+          {
+            userId: user._id,
+            role: 'host',
+            firstName: user.firstName,
+            avatar: user.pictures?.[0]?.url || user.verificationSelfie || '',
+            isMuted: false,
+          },
+        ],
+        listenersCount: 1,
+        startedAt: chatRoom.liveStageStartedAt,
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async endLiveStage(chatRoomId: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      // Check if user is host or room creator or admin
+      const isHost = chatRoom.liveStageHost?.toString() === user._id.toString();
+      const isCreator = chatRoom.createdBy?.toString() === user._id.toString();
+      const isAdmin = user.accountType === 'admin';
+
+      if (!isHost && !isCreator && !isAdmin) {
+        throw new ForbiddenException('Only the host or room admin can end the live stage');
+      }
+
+      chatRoom.isLiveStageActive = false;
+      chatRoom.liveStageSpeakers = [];
+      chatRoom.liveStageListenersCount = 0;
+      chatRoom.liveStageHandRaises = [];
+
+      await chatRoom.save();
+
+      return {
+        status: 'live_ended',
+        roomId: chatRoom._id,
+        message: 'Live stage ended successfully',
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async joinLiveStage(chatRoomId: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      if (!chatRoom.isLiveStageActive) {
+        throw new BadRequestException('This room is not currently live on stage');
+      }
+
+      const channelName = chatRoom.liveStageChannelName || `live_stage_${chatRoomId}`;
+      const token = this.agoraProvider.generateRtcToken(channelName);
+
+      // Check if user is already in speakers
+      const isSpeaker = chatRoom.liveStageSpeakers.some(
+        s => s.userId.toString() === user._id.toString()
+      );
+      const isHost = chatRoom.liveStageHost?.toString() === user._id.toString();
+
+      if (!isSpeaker && !isHost) {
+        chatRoom.liveStageListenersCount = (chatRoom.liveStageListenersCount || 0) + 1;
+        await chatRoom.save();
+      }
+
+      const populatedRoom = await this.chatRoomModel
+        .findById(roomId)
+        .populate('liveStageHost', 'firstName pictures verificationSelfie')
+        .populate('liveStageSpeakers.userId', 'firstName pictures verificationSelfie')
+        .populate('liveStageHandRaises.userId', 'firstName pictures verificationSelfie')
+        .exec();
+
+      return {
+        status: 'joined',
+        roomId: chatRoom._id,
+        roomName: chatRoom.roomName,
+        channelName,
+        token,
+        userRole: isHost ? 'host' : isSpeaker ? 'speaker' : 'listener',
+        title: chatRoom.liveStageTitle,
+        host: populatedRoom?.liveStageHost || null,
+        speakers: populatedRoom?.liveStageSpeakers || [],
+        handRaises: populatedRoom?.liveStageHandRaises || [],
+        listenersCount: chatRoom.liveStageListenersCount || 1,
+        startedAt: chatRoom.liveStageStartedAt,
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async leaveLiveStage(chatRoomId: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom || !chatRoom.isLiveStageActive) {
+        return { status: 'left' };
+      }
+
+      const userIdStr = user._id.toString();
+      const isHost = chatRoom.liveStageHost?.toString() === userIdStr;
+
+      if (isHost && chatRoom.liveStageSpeakers.length <= 1) {
+        // Sole host left -> end stage
+        chatRoom.isLiveStageActive = false;
+        chatRoom.liveStageSpeakers = [];
+        chatRoom.liveStageListenersCount = 0;
+        chatRoom.liveStageHandRaises = [];
+      } else {
+        // Remove from speakers if present
+        chatRoom.liveStageSpeakers = chatRoom.liveStageSpeakers.filter(
+          s => s.userId.toString() !== userIdStr
+        );
+        // Remove from hand raises if present
+        chatRoom.liveStageHandRaises = chatRoom.liveStageHandRaises.filter(
+          h => h.userId.toString() !== userIdStr
+        );
+        // Decrement listener count
+        if (chatRoom.liveStageListenersCount > 0) {
+          chatRoom.liveStageListenersCount -= 1;
+        }
+      }
+
+      await chatRoom.save();
+      return { status: 'left', roomId: chatRoom._id };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async raiseHandLiveStage(chatRoomId: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom || !chatRoom.isLiveStageActive) {
+        throw new BadRequestException('Active live stage not found');
+      }
+
+      const userIdStr = user._id.toString();
+      const alreadyHandRaised = chatRoom.liveStageHandRaises.some(
+        h => h.userId.toString() === userIdStr
+      );
+
+      if (!alreadyHandRaised) {
+        chatRoom.liveStageHandRaises.push({
+          userId: user._id,
+          requestedAt: new Date(),
+        } as any);
+        await chatRoom.save();
+      }
+
+      return { status: 'hand_raised', message: 'Hand raised successfully' };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async handleHandActionLiveStage(
+    chatRoomId: string,
+    targetUserId: string,
+    action: 'accept' | 'reject' | 'remove_speaker',
+    user: UserDocument
+  ): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom || !chatRoom.isLiveStageActive) {
+        throw new BadRequestException('Active live stage not found');
+      }
+
+      const isHost = chatRoom.liveStageHost?.toString() === user._id.toString();
+      if (!isHost && user.accountType !== 'admin') {
+        throw new ForbiddenException('Only the host can manage stage speakers');
+      }
+
+      if (action === 'accept') {
+        chatRoom.liveStageHandRaises = chatRoom.liveStageHandRaises.filter(
+          h => h.userId.toString() !== targetUserId
+        );
+        const alreadySpeaker = chatRoom.liveStageSpeakers.some(
+          s => s.userId.toString() === targetUserId
+        );
+        if (!alreadySpeaker) {
+          chatRoom.liveStageSpeakers.push({
+            userId: convertToObjectId(targetUserId),
+            role: 'speaker',
+            joinedAt: new Date(),
+            isMuted: false,
+          } as any);
+        }
+      } else if (action === 'reject') {
+        chatRoom.liveStageHandRaises = chatRoom.liveStageHandRaises.filter(
+          h => h.userId.toString() !== targetUserId
+        );
+      } else if (action === 'remove_speaker') {
+        chatRoom.liveStageSpeakers = chatRoom.liveStageSpeakers.filter(
+          s => s.userId.toString() !== targetUserId
+        );
+      }
+
+      await chatRoom.save();
+
+      const populatedRoom = await this.chatRoomModel
+        .findById(roomId)
+        .populate('liveStageSpeakers.userId', 'firstName pictures verificationSelfie')
+        .populate('liveStageHandRaises.userId', 'firstName pictures verificationSelfie')
+        .exec();
+
+      return {
+        status: 'action_completed',
+        speakers: populatedRoom?.liveStageSpeakers || [],
+        handRaises: populatedRoom?.liveStageHandRaises || [],
+      };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async toggleStageMute(chatRoomId: string, isMuted: boolean, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const chatRoom = await this.chatRoomRepository.findById(roomId.toString());
+      if (!chatRoom || !chatRoom.isLiveStageActive) {
+        throw new BadRequestException('Active live stage not found');
+      }
+
+      const speakerIndex = chatRoom.liveStageSpeakers.findIndex(
+        s => s.userId.toString() === user._id.toString()
+      );
+
+      if (speakerIndex !== -1) {
+        chatRoom.liveStageSpeakers[speakerIndex].isMuted = isMuted;
+        await chatRoom.save();
+      }
+
+      return { status: 'mute_updated', isMuted };
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async getActiveLiveStages(): Promise<any[]> {
+    try {
+      const activeStages = await this.chatRoomModel
+        .find({ isLiveStageActive: true, isActive: true })
+        .populate('liveStageHost', 'firstName pictures verificationSelfie')
+        .populate('category', 'name')
+        .select('roomName description avatar category liveStageTitle liveStageChannelName liveStageHost liveStageListenersCount liveStageSpeakers liveStageStartedAt')
+        .exec();
+
+      return activeStages;
+    } catch (error) {
+      this.logger.error(error);
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  async getLiveStageInfo(chatRoomId: string, user: UserDocument): Promise<any> {
+    try {
+      const roomId = convertToObjectId(chatRoomId);
+      const populatedRoom = await this.chatRoomModel
+        .findById(roomId)
+        .populate('liveStageHost', 'firstName pictures verificationSelfie')
+        .populate('liveStageSpeakers.userId', 'firstName pictures verificationSelfie')
+        .populate('liveStageHandRaises.userId', 'firstName pictures verificationSelfie')
+        .populate('category', 'name')
+        .exec();
+
+      if (!populatedRoom) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      const isHost = populatedRoom.liveStageHost?._id?.toString() === user._id.toString();
+      const isSpeaker = (populatedRoom.liveStageSpeakers || []).some(
+        s => s.userId?._id?.toString() === user._id.toString() || s.userId?.toString() === user._id.toString()
+      );
+
+      return {
+        roomId: populatedRoom._id,
+        roomName: populatedRoom.roomName,
+        isLiveStageActive: populatedRoom.isLiveStageActive,
+        title: populatedRoom.liveStageTitle,
+        channelName: populatedRoom.liveStageChannelName,
+        host: populatedRoom.liveStageHost,
+        speakers: populatedRoom.liveStageSpeakers,
+        handRaises: populatedRoom.liveStageHandRaises,
+        listenersCount: populatedRoom.liveStageListenersCount || 0,
+        startedAt: populatedRoom.liveStageStartedAt,
+        userRole: isHost ? 'host' : isSpeaker ? 'speaker' : 'listener',
       };
     } catch (error) {
       this.logger.error(error);

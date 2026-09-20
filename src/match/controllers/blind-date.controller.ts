@@ -214,6 +214,14 @@ export class BlindDateController {
     return new SuccessResponse('Suggested venues retrieved', result);
   }
 
+  @Get('speed/icebreakers')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  async getSpeedIcebreakers() {
+    const result = this.blindDateService.getSpeedIcebreakers();
+    return new SuccessResponse('Speed date icebreakers retrieved', result);
+  }
+
   @Post('speed/queue')
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER)
@@ -239,9 +247,10 @@ export class BlindDateController {
   @Roles(AccountType.USER)
   async revealSpeedProfile(
     @Body('channelId') channelId: string,
+    @Body('decision') decision: boolean,
     @CurrentUser() user: UserDocument,
   ) {
-    const result = await this.blindDateService.revealSpeedProfile(user, channelId);
+    const result = await this.blindDateService.revealSpeedProfile(user, channelId, decision !== false);
     return new SuccessResponse('Profile reveal updated', result);
   }
 

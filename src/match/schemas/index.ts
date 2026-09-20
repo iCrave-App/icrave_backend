@@ -6,3 +6,4 @@ export * from "./blind-date.schema";
 export * from "./blind-date-match.schema";
 export * from "./speed-date-queue.schema";
 export * from "./speed-date-session.schema";
+export * from "./flash-craving.schema";

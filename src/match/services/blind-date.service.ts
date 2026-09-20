@@ -11,7 +11,8 @@ import {
   GetUserBlindatesDto
 } from '../dto';
 import { BlindDateStatus, BlindDateVenueType, DateType, MatchStatus } from '../enums';
-import { BlindDateRequestRepository, UserBlockRepository } from '../repositories';
+import { UserMatchRepository, BlindDateRequestRepository, UserBlockRepository } from '../repositories';
+import { AgoraProvider } from 'src/common/providers/agora.provider';
 import { AgePreferenceType } from '../enums';
 import { UserDocument } from 'src/users/schemas';
 import { BlindDateRequestDocument, BlindDatePreferences, SpeedDateQueue, SpeedDateQueueDocument, SpeedDateSession, SpeedDateSessionDocument } from '../schemas';
@@ -36,6 +37,8 @@ export class BlindDateService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly usersService: UsersService,
+    private readonly userMatchRepository: UserMatchRepository,
+    private readonly agoraProvider: AgoraProvider,
     private readonly physicalAppearanceRepository: PhysicalAppearanceRepository,
     private readonly notificationService: NotificationsService,
     private readonly emailService: EmailService,
@@ -1703,6 +1706,25 @@ export class BlindDateService {
     }
   }
 
+  // ================= 3-Minute Blind Date Audio Roulette =================
+
+  getSpeedIcebreakers(): string[] {
+    return [
+      "What is your biggest red flag that you're willing to admit?",
+      "If you could eat only one food for the rest of your life, what is it?",
+      "What's the most spontaneous thing you have ever done?",
+      "What is your absolute deal-breaker in a relationship?",
+      "What's a weird habit or obsession you have that nobody knows about?",
+      "If we were going on an impromptu weekend getaway right now, where are we heading?",
+      "What is your primary love language — words of affirmation, physical touch, quality time, or gifts?",
+      "What song instantly puts you in an amazing mood?",
+      "What's your signature dish if you're cooking to impress someone?",
+      "Tell me your most embarrassing first date story in 30 seconds!",
+      "Are you a morning sunrise person or late-night stargazing person?",
+      "What's the best piece of dating advice you've ever received?",
+    ];
+  }
+
   async joinOrCheckSpeedQueue(user: UserDocument): Promise<any> {
     try {
       const userId = user._id;
@@ -1717,12 +1739,17 @@ export class BlindDateService {
           ? activeSession.userB
           : activeSession.userA) as any;
 
+        const token = this.agoraProvider.generateRtcToken(activeSession.channelId);
+
         return {
           status: 'matched',
           channelId: activeSession.channelId,
+          token,
+          durationSeconds: 180,
+          icebreakers: this.getSpeedIcebreakers(),
           partner: {
             _id: partner._id,
-            firstName: partner.firstName,
+            firstName: partner.firstName || 'Anonymous Craver',
             avatar: partner.pictures?.[0]?.url || partner.verificationSelfie || '',
             bio: partner.bio || '',
             age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
@@ -1736,19 +1763,17 @@ export class BlindDateService {
         const lookingFor = user.gender === 'male' ? 'female' : 'male';
         queueEntry = await this.speedDateQueueModel.create({
           userId,
-          gender: user.gender,
+          gender: user.gender || 'unspecified',
           lookingFor,
         });
       }
 
       const match = await this.speedDateQueueModel.findOne({
         userId: { $ne: userId },
-        gender: queueEntry.lookingFor,
-        lookingFor: queueEntry.gender,
       }).exec();
 
       if (match) {
-        const channelId = `speed_date_${Date.now()}_${userId}_${match.userId}`;
+        const channelId = `speed_roulette_${Date.now()}_${userId}_${match.userId}`;
 
         await this.speedDateSessionModel.create({
           userA: userId,
@@ -1760,13 +1785,17 @@ export class BlindDateService {
         await this.speedDateQueueModel.deleteOne({ userId: match.userId });
 
         const matchUser = await this.usersRepository.findOne({ _id: match.userId });
+        const token = this.agoraProvider.generateRtcToken(channelId);
 
         return {
           status: 'matched',
           channelId,
+          token,
+          durationSeconds: 180,
+          icebreakers: this.getSpeedIcebreakers(),
           partner: {
             _id: matchUser._id,
-            firstName: matchUser.firstName,
+            firstName: matchUser.firstName || 'Anonymous Craver',
             avatar: matchUser.pictures?.[0]?.url || matchUser.verificationSelfie || '',
             bio: matchUser.bio || '',
             age: matchUser.dob ? (new Date().getFullYear() - new Date(matchUser.dob).getFullYear()) : 25,
@@ -1777,6 +1806,7 @@ export class BlindDateService {
 
       return {
         status: 'waiting',
+        message: 'Looking for a compatible date in queue...',
       };
     } catch (error) {
       this.logger.error(error);
@@ -1787,32 +1817,95 @@ export class BlindDateService {
   async leaveSpeedQueue(user: UserDocument): Promise<void> {
     try {
       await this.speedDateQueueModel.deleteOne({ userId: user._id });
+      // If user was in an active session, mark as completed
+      await this.speedDateSessionModel.updateMany(
+        { $or: [{ userA: user._id }, { userB: user._id }], isCompleted: false },
+        { isCompleted: true }
+      );
     } catch (error) {
       this.logger.error(error);
       throw new BadRequestException(error.message);
     }
   }
 
-  async revealSpeedProfile(user: UserDocument, channelId: string): Promise<any> {
+  async revealSpeedProfile(user: UserDocument, channelId: string, decision: boolean = true): Promise<any> {
     try {
       const userId = user._id;
-      const session = await this.speedDateSessionModel.findOne({ channelId, isCompleted: false }).exec();
+      const session = await this.speedDateSessionModel.findOne({ channelId, isCompleted: false })
+        .populate('userA userB')
+        .exec();
+
       if (!session) {
         throw new NotFoundException('Active speed date session not found');
       }
 
-      if (session.userA.toString() === userId.toString()) {
-        session.userARevealed = true;
-      } else if (session.userB.toString() === userId.toString()) {
-        session.userBRevealed = true;
+      if (session.userA['_id']?.toString() === userId.toString() || session.userA?.toString() === userId.toString()) {
+        session.userARevealed = decision;
+      } else if (session.userB['_id']?.toString() === userId.toString() || session.userB?.toString() === userId.toString()) {
+        session.userBRevealed = decision;
+      }
+
+      const bothRevealed = session.userARevealed && session.userBRevealed;
+
+      if (bothRevealed) {
+        session.isCompleted = true;
+
+        const partnerUser = (session.userA['_id']?.toString() === userId.toString()
+          ? session.userB
+          : session.userA) as any;
+
+        // Create mutual match in UserMatch
+        try {
+          const userAId = session.userA['_id'] || session.userA;
+          const userBId = session.userB['_id'] || session.userB;
+
+          const existingMatch = await this.userMatchRepository.findOne({
+            $or: [
+              { user1: userAId, user2: userBId },
+              { user1: userBId, user2: userAId },
+            ],
+          });
+
+          if (!existingMatch) {
+            await this.userMatchRepository.create({
+              user1: userAId,
+              user2: userBId,
+              status: MatchStatus.MATCHED,
+              matchedAt: new Date(),
+            } as any);
+          }
+
+          // Send congratulations notification
+          await this.notificationService.createNotification({
+            userId: partnerUser._id.toString(),
+            title: "🎉 It's a Mutual Blind Date Crave!",
+            content: `You and ${user.firstName} both unlocked your profiles! Start chatting now.`,
+            type: NotificationType.SPEED_DATE_MATCH,
+            entityId: channelId,
+          });
+        } catch (matchErr) {
+          this.logger.warn(`Failed to auto-create match on speed date reveal: ${matchErr.message}`);
+        }
       }
 
       await session.save();
 
+      const partner = (session.userA['_id']?.toString() === userId.toString()
+        ? session.userB
+        : session.userA) as any;
+
       return {
         userARevealed: session.userARevealed,
         userBRevealed: session.userBRevealed,
-        bothRevealed: session.userARevealed && session.userBRevealed,
+        bothRevealed,
+        partner: bothRevealed ? {
+          _id: partner._id,
+          firstName: partner.firstName,
+          avatar: partner.pictures?.[0]?.url || partner.verificationSelfie || '',
+          bio: partner.bio,
+          age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
+          address: partner.address,
+        } : null,
       };
     } catch (error) {
       this.logger.error(error);
@@ -1822,21 +1915,38 @@ export class BlindDateService {
 
   async getSpeedSession(user: UserDocument, channelId: string): Promise<any> {
     try {
-      const session = await this.speedDateSessionModel.findOne({ channelId }).exec();
+      const session = await this.speedDateSessionModel.findOne({ channelId })
+        .populate('userA userB')
+        .exec();
+
       if (!session) {
         throw new NotFoundException('Speed date session not found');
       }
+
+      const partner = (session.userA['_id']?.toString() === user._id.toString()
+        ? session.userB
+        : session.userA) as any;
+
+      const bothRevealed = session.userARevealed && session.userBRevealed;
 
       return {
         channelId: session.channelId,
         userARevealed: session.userARevealed,
         userBRevealed: session.userBRevealed,
-        bothRevealed: session.userARevealed && session.userBRevealed,
+        bothRevealed,
         isCompleted: session.isCompleted,
+        partner: bothRevealed ? {
+          _id: partner._id,
+          firstName: partner.firstName,
+          avatar: partner.pictures?.[0]?.url || partner.verificationSelfie || '',
+          bio: partner.bio,
+          age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
+          address: partner.address,
+        } : null,
       };
     } catch (error) {
       this.logger.error(error);
       throw new BadRequestException(error.message);
     }
   }
-}
+}

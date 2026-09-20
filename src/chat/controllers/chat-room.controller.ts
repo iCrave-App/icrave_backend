@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { FileSystemStoredFile, FormDataRequest } from 'nestjs-form-data';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
@@ -8,7 +8,7 @@ import { RolesGuard } from 'src/common/guards/role.guard';
 import { SuccessResponse } from 'src/common/helpers/SuccessResponse';
 import { AccountType } from 'src/users/enums/account-type.enum';
 import { UserDocument } from 'src/users/schemas/user.schema';
-import { CreateChatRoomCategoryDto, CreateChatRoomDto, GetChatRoomsDto } from '../dto'
+import { CreateChatRoomCategoryDto, CreateChatRoomDto, GetChatRoomsDto } from '../dto';
 import { ChatRoomService } from '../services';
 
 @Controller('chat-rooms')
@@ -23,6 +23,14 @@ export class ChatRoomController {
   async getChatRoomCategories() {
     const response = await this.chatRoomService.getChatRoomCategories();
     return new SuccessResponse('Chat Room Categories Fetched Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Get('active-stages')
+  async getActiveLiveStages() {
+    const response = await this.chatRoomService.getActiveLiveStages();
+    return new SuccessResponse('Active Live Stages Fetched Successfully', response);
   }
 
   @UseGuards(AccessTokenGuard, RolesGuard)
@@ -56,6 +64,100 @@ export class ChatRoomController {
   async createChatRoom(@Body() createChatRoomDto: CreateChatRoomDto, @CurrentUser() user: UserDocument) {
     const conversation = await this.chatRoomService.createChatRoom(createChatRoomDto, user);
     return new SuccessResponse('Chat Room created Successfully', conversation);
+  }
+
+  // ---- Live Stage Endpoints ----
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Post(':chatRoomId/stage/start')
+  async startLiveStage(
+    @Param('chatRoomId') chatRoomId: string,
+    @Body('title') title: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.startLiveStage(chatRoomId, title, user);
+    return new SuccessResponse('Live stage started successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Post(':chatRoomId/stage/end')
+  async endLiveStage(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.endLiveStage(chatRoomId, user);
+    return new SuccessResponse('Live stage ended successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Post(':chatRoomId/stage/join')
+  async joinLiveStage(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.joinLiveStage(chatRoomId, user);
+    return new SuccessResponse('Joined live stage successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Post(':chatRoomId/stage/leave')
+  async leaveLiveStage(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.leaveLiveStage(chatRoomId, user);
+    return new SuccessResponse('Left live stage successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER)
+  @Post(':chatRoomId/stage/raise-hand')
+  async raiseHandLiveStage(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.raiseHandLiveStage(chatRoomId, user);
+    return new SuccessResponse('Hand raised successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Post(':chatRoomId/stage/hand-action')
+  async handleHandActionLiveStage(
+    @Param('chatRoomId') chatRoomId: string,
+    @Body('targetUserId') targetUserId: string,
+    @Body('action') action: 'accept' | 'reject' | 'remove_speaker',
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.handleHandActionLiveStage(chatRoomId, targetUserId, action, user);
+    return new SuccessResponse('Hand action processed successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER)
+  @Patch(':chatRoomId/stage/mute')
+  async toggleStageMute(
+    @Param('chatRoomId') chatRoomId: string,
+    @Body('isMuted') isMuted: boolean,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.toggleStageMute(chatRoomId, isMuted, user);
+    return new SuccessResponse('Mute status updated successfully', result);
+  }
+
+  @UseGuards(AccessTokenGuard, RolesGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  @Get(':chatRoomId/stage')
+  async getLiveStageInfo(
+    @Param('chatRoomId') chatRoomId: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    const result = await this.chatRoomService.getLiveStageInfo(chatRoomId, user);
+    return new SuccessResponse('Live stage info fetched successfully', result);
   }
 
   // ---- Dynamic /:chatRoomId routes LAST ----
