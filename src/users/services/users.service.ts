@@ -48,10 +48,11 @@ export class UsersService {
       if(!user?.agoraUsername) {
         agoraUsername = generateAgoraUsername();
         await this.agoraProvider.createChatUser(agoraUsername);
-        await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername})
+        await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername});
+        user.agoraUsername = agoraUsername;
       }
     
-      return this.agoraProvider.generateUserToken(user.agoraUsername);
+      return this.agoraProvider.generateUserToken(agoraUsername);
     } catch (error) {
       this.logger.error(error);
       return null;
@@ -106,7 +107,18 @@ export class UsersService {
 
   async findById(id: string): Promise<any> {
     if (mongoose.Types.ObjectId.isValid(id)) {
-      return await this.usersRepository.findById(id);
+      const user = await this.usersRepository.findById(id);
+      if (user && !user.agoraUsername) {
+        try {
+          const agoraUsername = generateAgoraUsername();
+          await this.agoraProvider.createChatUser(agoraUsername);
+          await this.usersRepository.updateOne({ _id: user._id }, { agoraUsername });
+          user.agoraUsername = agoraUsername;
+        } catch (e) {
+          this.logger.warn(`Failed to auto-create agora user in findById: ${e.message}`);
+        }
+      }
+      return user;
     }
     const user = await this.usersRepository.findDoc({ agoraUsername: id });
     return user;

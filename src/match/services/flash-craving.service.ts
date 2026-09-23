@@ -7,6 +7,7 @@ import { FlashCraving, FlashCravingDocument, FlashCravingStatus } from '../schem
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { NotificationType } from 'src/notifications/enums/notification-type.enum';
 import { convertToObjectId } from 'src/common/helpers/helpers';
+import { UsersService } from 'src/users/services/users.service';
 
 @Injectable()
 export class FlashCravingService {
@@ -16,6 +17,7 @@ export class FlashCravingService {
     @InjectModel(FlashCraving.name)
     private readonly flashCravingModel: Model<FlashCravingDocument>,
     private readonly notificationService: NotificationsService,
+    private readonly usersService: UsersService,
   ) {}
 
   /**
@@ -106,7 +108,7 @@ export class FlashCravingService {
           .sort({ createdAt: -1 })
           .skip(skip)
           .limit(limit)
-          .populate('userId', 'firstName lastName pictures verificationSelfie dob gender address location')
+          .populate('userId', 'firstName lastName pictures verificationSelfie dob gender address location agoraUsername')
           .exec(),
         this.flashCravingModel.countDocuments(query).exec(),
       ]);
@@ -156,6 +158,7 @@ export class FlashCravingService {
             age,
             gender: author?.gender,
             address: author?.address,
+            agoraUsername: author?.agoraUsername || '',
           },
         };
       });
@@ -214,7 +217,7 @@ export class FlashCravingService {
     try {
       const craving = await this.flashCravingModel
         .findById(convertToObjectId(cravingId))
-        .populate('userId', 'firstName pictures verificationSelfie')
+        .populate('userId', 'firstName pictures verificationSelfie agoraUsername')
         .exec();
 
       if (!craving) {
@@ -259,6 +262,16 @@ export class FlashCravingService {
         }
       }
 
+      let authorAgoraUsername = author?.agoraUsername;
+      if (!authorAgoraUsername && author?._id) {
+        try {
+          const fullAuthor = await this.usersService.findById(author._id.toString());
+          authorAgoraUsername = fullAuthor?.agoraUsername || '';
+        } catch (e) {
+          this.logger.warn(`Could not fetch author agoraUsername: ${e.message}`);
+        }
+      }
+
       return {
         status: 'responded',
         message: 'Responded to flash craving successfully!',
@@ -267,6 +280,7 @@ export class FlashCravingService {
           _id: author._id,
           firstName: author.firstName,
           avatar: author.pictures?.[0]?.url || author.verificationSelfie || '',
+          agoraUsername: authorAgoraUsername || '',
         },
       };
     } catch (error) {
