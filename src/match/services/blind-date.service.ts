@@ -1741,6 +1741,16 @@ export class BlindDateService {
 
         const token = this.agoraProvider.generateRtcToken(activeSession.channelId);
 
+        let partnerAgoraUsername = partner?.agoraUsername;
+        if (!partnerAgoraUsername && partner?._id) {
+          try {
+            const pUser = await this.usersService.findById(partner._id.toString());
+            partnerAgoraUsername = pUser?.agoraUsername || '';
+          } catch (e) {
+            this.logger.warn(`Could not fetch partner agoraUsername: ${e.message}`);
+          }
+        }
+
         return {
           status: 'matched',
           channelId: activeSession.channelId,
@@ -1754,6 +1764,7 @@ export class BlindDateService {
             bio: partner.bio || '',
             age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
             address: partner.address || '',
+            agoraUsername: partnerAgoraUsername || '',
           },
         };
       }
@@ -1787,6 +1798,16 @@ export class BlindDateService {
         const matchUser = await this.usersRepository.findOne({ _id: match.userId });
         const token = this.agoraProvider.generateRtcToken(channelId);
 
+        let matchUserAgoraUsername = matchUser?.agoraUsername;
+        if (!matchUserAgoraUsername && matchUser?._id) {
+          try {
+            const pUser = await this.usersService.findById(matchUser._id.toString());
+            matchUserAgoraUsername = pUser?.agoraUsername || '';
+          } catch (e) {
+            this.logger.warn(`Could not fetch matchUser agoraUsername: ${e.message}`);
+          }
+        }
+
         return {
           status: 'matched',
           channelId,
@@ -1800,6 +1821,7 @@ export class BlindDateService {
             bio: matchUser.bio || '',
             age: matchUser.dob ? (new Date().getFullYear() - new Date(matchUser.dob).getFullYear()) : 25,
             address: matchUser.address || '',
+            agoraUsername: matchUserAgoraUsername || '',
           },
         };
       }
@@ -1894,6 +1916,16 @@ export class BlindDateService {
         ? session.userB
         : session.userA) as any;
 
+      let partnerAgoraUsername = partner?.agoraUsername;
+      if (bothRevealed && !partnerAgoraUsername && partner?._id) {
+        try {
+          const pUser = await this.usersService.findById(partner._id.toString());
+          partnerAgoraUsername = pUser?.agoraUsername || '';
+        } catch (e) {
+          this.logger.warn(`Could not fetch partner agoraUsername on reveal: ${e.message}`);
+        }
+      }
+
       return {
         userARevealed: session.userARevealed,
         userBRevealed: session.userBRevealed,
@@ -1905,6 +1937,7 @@ export class BlindDateService {
           bio: partner.bio,
           age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
           address: partner.address,
+          agoraUsername: partnerAgoraUsername || '',
         } : null,
       };
     } catch (error) {
@@ -1929,6 +1962,16 @@ export class BlindDateService {
 
       const bothRevealed = session.userARevealed && session.userBRevealed;
 
+      let partnerAgoraUsername = partner?.agoraUsername;
+      if (bothRevealed && !partnerAgoraUsername && partner?._id) {
+        try {
+          const pUser = await this.usersService.findById(partner._id.toString());
+          partnerAgoraUsername = pUser?.agoraUsername || '';
+        } catch (e) {
+          this.logger.warn(`Could not fetch partner agoraUsername on getSpeedSession: ${e.message}`);
+        }
+      }
+
       return {
         channelId: session.channelId,
         userARevealed: session.userARevealed,
@@ -1942,6 +1985,7 @@ export class BlindDateService {
           bio: partner.bio,
           age: partner.dob ? (new Date().getFullYear() - new Date(partner.dob).getFullYear()) : 25,
           address: partner.address,
+          agoraUsername: partnerAgoraUsername || '',
         } : null,
       };
     } catch (error) {
