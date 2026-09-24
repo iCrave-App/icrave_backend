@@ -31,7 +31,11 @@ export class UsersRepository extends AbstractRepository<UserDocument> {
     const document = await this.model
       .findById(id)
       .populate('interests')
-      .populate('physicalAppearance');
+      .populate('physicalAppearance')
+      .populate({
+        path: 'onboardingResponses.question',
+        model: 'OnboardingQuestion',
+      });
     if (!document) {
       this.logger.warn('User not found with id', id);
       throw new NotFoundException('Document not found.');
@@ -44,7 +48,11 @@ export class UsersRepository extends AbstractRepository<UserDocument> {
     const user = await this.model
       .findOne({ _id: userId, deleted: false })
       .populate('interests')
-      .populate('physicalAppearance');
+      .populate('physicalAppearance')
+      .populate({
+        path: 'onboardingResponses.question',
+        model: 'OnboardingQuestion',
+      });
 
     return user;
   }

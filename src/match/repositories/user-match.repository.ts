@@ -633,6 +633,9 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
             pictures: "$matchProfile.pictures",
             voiceBioUrl: "$matchProfile.voiceBioUrl",
             voiceBioDuration: "$matchProfile.voiceBioDuration",
+            gender: "$matchProfile.gender",
+            objective: "$matchProfile.objective",
+            isVerified: "$matchProfile.isVerified",
             age: {
               $floor: {
                 $divide: [
