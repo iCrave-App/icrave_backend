@@ -214,6 +214,14 @@ export class BlindDateController {
     return new SuccessResponse('Suggested venues retrieved', result);
   }
 
+  @Get('speed/rush-status')
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER, AccountType.ADMIN)
+  async getSpeedRushStatus() {
+    const result = await this.blindDateService.getSpeedRushStatus();
+    return new SuccessResponse('Speed date rush status retrieved', result);
+  }
+
   @Get('speed/icebreakers')
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER, AccountType.ADMIN)

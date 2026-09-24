@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { FileSystemStoredFile, FormDataRequest } from 'nestjs-form-data';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
@@ -101,6 +101,16 @@ export class UserProfileController {
     const duration = payload.duration ? parseInt(payload.duration, 10) : 0;
     const response = await this.userProfileService.uploadVoiceBio(user, payload.file, duration);
     return new SuccessResponse('Voice Bio Uploaded Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Delete("voice-bio")
+  async deleteVoiceBio(
+    @CurrentUser() user: UserDocument,
+  ) {
+    const response = await this.userProfileService.deleteVoiceBio(user);
+    return new SuccessResponse('Voice Bio Deleted Successfully', response);
   }
 }
 

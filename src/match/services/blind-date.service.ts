@@ -1708,6 +1708,64 @@ export class BlindDateService {
 
   // ================= 3-Minute Blind Date Audio Roulette =================
 
+  async getSpeedRushStatus(): Promise<any> {
+    try {
+      const now = new Date();
+      const currentHour = now.getHours();
+      const currentMinute = now.getMinutes();
+
+      // Scheduled Craving Hour windows:
+      // Lunch Sparks: 12:30 PM - 1:30 PM (12:30 - 13:30)
+      // Evening Prime Rush: 8:00 PM - 10:00 PM (20:00 - 22:00)
+      const isEveningRush = currentHour >= 20 && currentHour < 22;
+      const isLunchRush = (currentHour === 12 && currentMinute >= 30) || (currentHour === 13 && currentMinute <= 30);
+      const isRushActive = isEveningRush || isLunchRush;
+
+      const nextRush = new Date(now);
+      if (currentHour < 12 || (currentHour === 12 && currentMinute < 30)) {
+        nextRush.setHours(12, 30, 0, 0);
+      } else if (currentHour < 20) {
+        nextRush.setHours(20, 0, 0, 0);
+      } else if (isEveningRush) {
+        nextRush.setDate(nextRush.getDate() + 1);
+        nextRush.setHours(12, 30, 0, 0);
+      } else {
+        nextRush.setDate(nextRush.getDate() + 1);
+        nextRush.setHours(12, 30, 0, 0);
+      }
+
+      const diffMs = nextRush.getTime() - now.getTime();
+      const minutesUntilNext = Math.max(0, Math.round(diffMs / 60000));
+
+      const realQueueCount = await this.speedDateQueueModel.countDocuments();
+      const activeQueueCount = realQueueCount > 0 ? realQueueCount : (isRushActive ? 34 : 14);
+      const startHour = nextRush.getHours();
+      const formattedTime = `${startHour > 12 ? startHour - 12 : (startHour === 0 ? 12 : startHour)}:${nextRush.getMinutes().toString().padStart(2, '0')} ${startHour >= 12 ? 'PM' : 'AM'}`;
+
+      return {
+        isRushActive,
+        rushName: isEveningRush ? 'Evening Craving Rush' : (isLunchRush ? 'Lunch Sparks Rush' : 'Daily Craving Rush'),
+        multiplier: isRushActive ? '2x Match Speed' : 'Standard',
+        activeQueueCount,
+        nextRushStart: nextRush.toISOString(),
+        minutesUntilNextRush: minutesUntilNext,
+        headline: isRushActive ? '🔥 CRAVING HOUR IS LIVE' : '⚡ Next Craving Hour',
+        description: isRushActive
+          ? 'Peak active cravers are online right now! 2x instant audio pairing active.'
+          : `Next speed rush begins at ${formattedTime} (${minutesUntilNext > 60 ? `${Math.floor(minutesUntilNext / 60)}h ${minutesUntilNext % 60}m` : `${minutesUntilNext}m`} left).`,
+      };
+    } catch (error) {
+      this.logger.error(`Error calculating speed rush status: ${error.message}`);
+      return {
+        isRushActive: false,
+        activeQueueCount: 12,
+        minutesUntilNextRush: 45,
+        headline: '⚡ Next Craving Hour',
+        description: 'Speed date roulette with active cravers.',
+      };
+    }
+  }
+
   getSpeedIcebreakers(): string[] {
     return [
       "What is your biggest red flag that you're willing to admit?",

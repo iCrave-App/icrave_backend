@@ -502,4 +502,18 @@ export class UserProfileService {
       ExceptionHelper.handleException(error);
     }
   }
+
+  async deleteVoiceBio(user: UserDocument): Promise<any> {
+    try {
+      return await this.usersRepository.findOneAndUpdate(
+        { _id: user._id },
+        {
+          voiceBioUrl: null,
+          voiceBioDuration: 0,
+        }
+      );
+    } catch (error) {
+      ExceptionHelper.handleException(error);
+    }
+  }
 }
