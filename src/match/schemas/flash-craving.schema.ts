@@ -12,6 +12,10 @@ export enum FlashCravingCategory {
   TRAVEL = 'travel',
   MOVIES = 'movies',
   CHILL = 'chill',
+  COCKTAILS = 'cocktails',
+  DINNER = 'dinner',
+  CINEMA = 'cinema',
+  SPONTANEOUS = 'spontaneous',
   OTHER = 'other',
 }
 

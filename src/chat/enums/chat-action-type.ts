@@ -9,5 +9,8 @@ export enum ChatActionType {
   CONTRACT_OFFER_REJECTED="contract:offer:rejected",
   CONTRACT_ENDED="contract:ended",
   NORMAL_MESSAGE="normal:message",
-  SYSTEM_MESSAGE="system:message"
+  SYSTEM_MESSAGE="system:message",
+  DATE_INVITE="date:invite",
+  DATE_INVITE_ACCEPTED="date:invite:accepted",
+  DATE_INVITE_DECLINED="date:invite:declined"
 }
