@@ -28,6 +28,9 @@ export class UserInteraction {
 
   @Prop({ type: Date })
   matchedAt: Date;
+
+  @Prop({ type: String, maxlength: 280, default: null })
+  comment?: string;
 }
 
 export const UserInteractionSchema = SchemaFactory.createForClass(UserInteraction);

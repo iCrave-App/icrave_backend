@@ -26,6 +26,20 @@ export class MatchController {
 
   @UseGuards(AccessTokenGuard)
   @Roles(AccountType.USER)
+  @Get("/inbound-likes")
+  async getInboundLikes(
+    @CurrentUser() user: UserDocument,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const pageNum = page ? parseInt(page, 10) : 1;
+    const limitNum = limit ? parseInt(limit, 10) : 20;
+    const response = await this.matchService.getInboundLikes(user, pageNum, limitNum);
+    return new SuccessResponse('Inbound Likes Fetched Successfully', response);
+  }
+
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
   @Post("/interact")
   async handleUserInteraction(@CurrentUser() user: UserDocument, @Body() payload: InteractWithPotentialMatchDto) {
     const response = await this.matchService.handleUserInteraction(user, payload)

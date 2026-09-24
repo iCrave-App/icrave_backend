@@ -92,4 +92,15 @@ export class ChatController {
     return new SuccessResponse('Icebreakers Generated Successfully', icebreakers);
   }
 
+  @UseGuards(AccessTokenGuard)
+  @Roles(AccountType.USER)
+  @Post("notify-message")
+  async notifyDirectMessage(
+    @Body() payload: { recipientId: string; message?: string },
+    @CurrentUser() user: UserDocument,
+  ) {
+    await this.chatService.notifyDirectMessage(user, payload.recipientId, payload.message);
+    return new SuccessResponse('Notification Triggered Successfully');
+  }
+
 }

@@ -1,4 +1,4 @@
-import { IsEnum, IsMongoId, IsNotEmpty } from "class-validator";
+import { IsEnum, IsMongoId, IsNotEmpty, IsOptional, IsString, MaxLength } from "class-validator";
 import { InteractionType } from "../enums";
 
 export class InteractWithPotentialMatchDto {
@@ -9,4 +9,9 @@ export class InteractWithPotentialMatchDto {
   @IsNotEmpty()
   @IsEnum(InteractionType)
   interactionType: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(280)
+  comment?: string;
 }

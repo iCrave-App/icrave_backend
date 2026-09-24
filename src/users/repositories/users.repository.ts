@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 import { AbstractRepository } from 'src/common/database';
@@ -25,6 +25,18 @@ export class UsersRepository extends AbstractRepository<UserDocument> {
       .findOne({ _id: id, deleted: false })
       .select('_id firstName lastName email password googleId isEmailVerified refreshToken');
     return user;
+  }
+
+  async findById(id: string): Promise<any> {
+    const document = await this.model
+      .findById(id)
+      .populate('interests')
+      .populate('physicalAppearance');
+    if (!document) {
+      this.logger.warn('User not found with id', id);
+      throw new NotFoundException('Document not found.');
+    }
+    return document;
   }
 
   async getUserProfile(userId: Types.ObjectId): Promise<UserDocument> {

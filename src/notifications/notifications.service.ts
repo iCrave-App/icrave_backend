@@ -183,6 +183,15 @@ export class NotificationsService {
     await this.notificationHelper.sendBlindDateNotification(notification);
   }
 
+  async sendRoomLiveNotification(payload: { roomId: string; roomName: string; creatorName: string; creatorId: string }) {
+    await this.notificationHelper.sendRoomLiveNotification(
+      payload.roomId,
+      payload.roomName,
+      payload.creatorName,
+      payload.creatorId
+    );
+  }
+
   private chunkArray<T>(array: T[], size: number): T[][] {
     const result: T[][] = [];
     for (let i = 0; i < array.length; i += size) {

@@ -25,4 +25,9 @@ export class NotificationListener {
   async handleProfileLiked(payload: { userId: string; likerName: string }) {
     await this.notificationsService.sendNewLikeNotification(payload.userId, payload.likerName);
   }
+
+  @OnEvent('room.live')
+  async handleRoomLive(payload: { roomId: string; roomName: string; creatorName: string; creatorId: string }) {
+    await this.notificationsService.sendRoomLiveNotification(payload);
+  }
 }

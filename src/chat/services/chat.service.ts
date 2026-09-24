@@ -90,13 +90,15 @@ export class ChatService {
       if(!conversation) throw new NotFoundException('Conversation not found');
 
       const receiver = conversation.users.find((userId) => userId.toString() !== user._id.toString().toString());
+      const receiverId = (receiver as any)?._id ? (receiver as any)._id.toString() : receiver?.toString();
+      if (!receiverId) throw new BadRequestException('Receiver not found in conversation');
 
       const messageData = {
         message,
         imageUrl,
         conversation: convertToObjectId(conversation._id.toString()),
         sender: convertToObjectId(user._id.toString()),
-        receiver: convertToObjectId(receiver._id.toString())
+        receiver: convertToObjectId(receiverId)
       };  
 
       const newMessage = await this.messageRepository.create(messageData);
@@ -105,7 +107,7 @@ export class ChatService {
 
       // Emit message.new event to trigger push notification for receiver
       this.eventEmitter.emit('message.new', {
-        userId: receiver._id.toString(),
+        userId: receiverId,
         senderName: user.firstName,
         message: message || "Sent an image"
       });
@@ -115,6 +117,14 @@ export class ChatService {
       this.logger.error(error);
       throw new BadRequestException(error);
     }
+  }
+
+  async notifyDirectMessage(sender: UserDocument, recipientId: string, message?: string) {
+    this.eventEmitter.emit('message.new', {
+      userId: recipientId,
+      senderName: sender.firstName,
+      message: message || 'Sent you a message',
+    });
   }
 
   async createSystemMessage(payload: IChatSystemMessage) {

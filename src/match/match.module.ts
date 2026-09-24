@@ -11,6 +11,7 @@ import { BlindDateRequestRepository, UserBlockRepository,
    UserInteractionRepository, UserMatchRepository, UserReportRepository } from './repositories';
 import { UsersModule } from 'src/users/users.module';
 import { NotificationsModule } from 'src/notifications/notifications.module';
+import { SubscriptionModule } from 'src/subscription/subscription.module';
 
 @Module({
   imports: [
@@ -26,7 +27,8 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
     ]),
     CommonModule,
     UsersModule,
-    NotificationsModule
+    NotificationsModule,
+    SubscriptionModule,
   ],
   controllers: [MatchController, BlindDateController, FlashCravingController],
   providers: [MatchService, UserInteractionRepository, UserMatchRepository, UserBlockRepository, UserReportRepository,
