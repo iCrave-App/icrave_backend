@@ -4,7 +4,7 @@ import { IsNumberString, IsOptional } from 'class-validator';
 export class UploadVoiceBioDto {
   @IsFile()
   @MaxFileSize(10e6) // 10MB limit
-  @HasMimeType(['audio/*', 'video/*']) // Video mimetype included because iOS recorders sometimes use quicktime/mp4 containers
+  @HasMimeType(['audio/*', 'video/*', 'application/octet-stream', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/mp4'])
   file: FileSystemStoredFile;
 
   @IsNumberString()
