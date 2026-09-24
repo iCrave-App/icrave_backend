@@ -500,7 +500,7 @@ export class UserProfileService {
   async uploadVoiceBio(user: UserDocument, audioFile: any, duration?: number): Promise<any> {
     try {
       const uploadedFile = await this.cloudinaryService.uploadFile(audioFile);
-      const url = uploadedFile?.url || "";
+      const url = (uploadedFile?.secure_url || uploadedFile?.url || "").replace(/^http:\/\//i, "https://");
 
       if (!url) {
         throw new BadRequestException("Failed to upload voice bio");
