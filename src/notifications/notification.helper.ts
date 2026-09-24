@@ -4,6 +4,7 @@ import { PushNotificationService } from './push-notification.service';
 import { NOTIFICATION_TYPES } from './notification-types.constants';
 import { UsersRepository } from 'src/users/repositories/users.repository';
 import { INotification } from './interfaces';
+import { convertToObjectId } from 'src/common/helpers/helpers';
 
 @Injectable()
 export class NotificationHelper {
@@ -108,5 +109,30 @@ export class NotificationHelper {
       message,
       data
     });
+  }
+
+  async sendRoomLiveNotification(roomId: string, roomName: string, creatorName: string, creatorId: string) {
+    try {
+      const users = await this.usersRepository.find({
+        _id: { $ne: convertToObjectId(creatorId) },
+        deleted: false,
+        pushToken: { $exists: true, $ne: '' }
+      });
+      const userIds = users.map(u => u._id);
+
+      if (userIds.length > 0) {
+        await this.pushNotificationService.sendMultiplePushNotificationWithPreference(
+          userIds,
+          NOTIFICATION_TYPES.THE_ROOM,
+          {
+            title: `Live in The Room! 🎙️`,
+            message: `${creatorName} started "${roomName}". Join the conversation!`,
+            data: { type: 'room', roomId }
+          }
+        );
+      }
+    } catch (e) {
+      this.logger.error(`Error in sendRoomLiveNotification: ${e.message}`);
+    }
   }
 }

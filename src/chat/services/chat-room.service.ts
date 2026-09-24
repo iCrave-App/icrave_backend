@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException, OnModuleInit } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import mongoose, { Model } from 'mongoose';
 import { InjectModel } from '@nestjs/mongoose';
 import { IFilterDto } from 'src/common/dto/filter.dto';
@@ -27,6 +28,7 @@ export class ChatRoomService implements OnModuleInit {
     private readonly chatRoomMemberRepository: ChatRoomMemberRepository,
     private readonly agoraProvider: AgoraProvider,
     private readonly transactionHelperService: TransactionHelperService,
+    private readonly eventEmitter: EventEmitter2,
     @InjectModel(ChatRoom.name) private readonly chatRoomModel: Model<ChatRoomDocument>,
     @InjectModel(TriviaQuestion.name) private readonly triviaQuestionModel: Model<TriviaQuestionDocument>,
     @InjectModel(GroupTriviaGame.name) private readonly groupTriviaGameModel: Model<GroupTriviaGameDocument>,
@@ -66,7 +68,7 @@ export class ChatRoomService implements OnModuleInit {
         this.logger.warn(`Agora group creation failed, using fallback groupId. Error: ${agoraErr.message}`);
       }
 
-      return await this.transactionHelperService.runTransaction(
+      const createdChatRoom: any = await this.transactionHelperService.runTransaction(
         async (session: mongoose.ClientSession) => {
           // Create the chat room
           const chatRoomData = {
@@ -94,6 +96,17 @@ export class ChatRoomService implements OnModuleInit {
           return chatRoom;
         }
       );
+
+      if (createdChatRoom) {
+        this.eventEmitter.emit('room.live', {
+          roomId: createdChatRoom._id.toString(),
+          roomName: createdChatRoom.roomName,
+          creatorName: user.firstName,
+          creatorId: user._id.toString(),
+        });
+      }
+
+      return createdChatRoom;
     } catch (error) {
       this.logger.error(error);
       ExceptionHelper.handleException(error);
@@ -675,6 +688,13 @@ export class ChatRoomService implements OnModuleInit {
       chatRoom.liveStageStartedAt = new Date();
 
       await chatRoom.save();
+
+      this.eventEmitter.emit('room.live', {
+        roomId: chatRoom._id.toString(),
+        roomName: chatRoom.liveStageTitle || chatRoom.roomName,
+        creatorName: user.firstName,
+        creatorId: user._id.toString(),
+      });
 
       return {
         status: 'live_started',

@@ -17,6 +17,7 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { UPDATE_USER_MATCH_STATS_EVENT } from 'src/common/constants';
 import { IUserUpdateMatchStatEvent } from '../interfaces';
 import { UsersService } from 'src/users/services';
+import { SubscriptionService } from 'src/subscription/services/subscription.service';
 
 @Injectable()
 export class MatchService {
@@ -31,6 +32,7 @@ export class MatchService {
     private readonly userInteractionRepository: UserInteractionRepository,
     private readonly onboardingQuestionRepository: OnboardingQuestionRepository,
     private readonly transactionHelperService: TransactionHelperService,
+    private readonly subscriptionService: SubscriptionService,
     private eventEmitter: EventEmitter2
   ) { }
 
@@ -311,8 +313,14 @@ export class MatchService {
         const interaction = await this.userInteractionRepository.create({
           fromUserId: user._id,
           toUserId: targetUserId,
-          interactionType
+          interactionType,
+          comment: payload.comment || null,
         });
+      } else if (payload.comment) {
+        await this.userInteractionRepository.updateOne(
+          { _id: existingInteraction._id },
+          { comment: payload.comment, interactionType }
+        );
       }
 
       // Check for mutual like
@@ -349,7 +357,11 @@ export class MatchService {
           return { isMatch: true, token }
         } else {
           if (targetUser) {
-            this.eventEmitter.emit('profile.liked', { userId: targetUserId.toString(), likerName: user.firstName });
+            this.eventEmitter.emit('profile.liked', {
+              userId: targetUserId.toString(),
+              likerName: user.firstName,
+              comment: payload.comment || null,
+            });
           }
         }
       }
@@ -663,6 +675,102 @@ export class MatchService {
       return { message: 'User unmatched successfully.' };
     } catch (error) {
       this.logger.error(error);
+      ExceptionHelper.handleException(error);
+    }
+  }
+
+  async getInboundLikes(userDoc: UserDocument, page = 1, limit = 20) {
+    try {
+      const userId = userDoc._id.toString();
+
+      // Exclude blocked users (both directions)
+      const blockedUsers = await this.userBlockRepository.findWithDistinct(
+        {
+          $or: [{ blockedBy: userId }, { blockedUser: userId }],
+        },
+        'blockedUser'
+      );
+
+      // Check VIP / subscription status
+      let isVip = false;
+      try {
+        const subStatus = await this.subscriptionService.getUserSubscriptionStatus(userId);
+        isVip = !!subStatus?.isActive;
+      } catch (err) {
+        this.logger.warn(`Could not fetch subscription status for user ${userId}: ${err.message}`);
+      }
+
+      const totalCount = await this.userInteractionRepository.countInboundLikes(userId, blockedUsers);
+      const interactions = await this.userInteractionRepository.findInboundLikes(userId, page, limit, blockedUsers);
+
+      const likes = interactions
+        .map((interaction: any) => {
+          const liker = interaction.fromUserId;
+          if (!liker) return null;
+
+          let age: number | null = null;
+          if (liker.dob) {
+            const birthDate = new Date(liker.dob);
+            const ageDifMs = Date.now() - birthDate.getTime();
+            const ageDate = new Date(ageDifMs);
+            age = Math.abs(ageDate.getUTCFullYear() - 1970);
+          }
+
+          const primaryPhoto =
+            liker.pictures && liker.pictures.length > 0 ? liker.pictures[0].url : null;
+          const allPhotos = liker.pictures ? liker.pictures.map((p: any) => p.url) : [];
+
+          if (!isVip) {
+            // Free user: Mask name and details for teaser/paywall experience
+            const maskedName = liker.firstName ? `${liker.firstName.charAt(0)}***` : 'Someone';
+            return {
+              id: interaction._id,
+              userId: liker._id,
+              name: maskedName,
+              age: null,
+              isVerified: liker.isVerified ?? false,
+              photo: primaryPhoto,
+              isBlurred: true,
+              interactionType: interaction.interactionType,
+              hasNote: !!interaction.comment,
+              comment: null, // Hidden until VIP
+              likedAt: interaction.createdAt,
+            };
+          }
+
+          // VIP user: Full rich profile access
+          return {
+            id: interaction._id,
+            userId: liker._id,
+            name: liker.firstName,
+            lastName: liker.lastName,
+            age,
+            isVerified: liker.isVerified ?? false,
+            photo: primaryPhoto,
+            photos: allPhotos,
+            bio: liker.bio,
+            address: liker.address,
+            gender: liker.gender,
+            isBlurred: false,
+            interactionType: interaction.interactionType,
+            hasNote: !!interaction.comment,
+            comment: interaction.comment || null,
+            voiceBioUrl: liker.voiceBioUrl || null,
+            voiceBioDuration: liker.voiceBioDuration || 0,
+            likedAt: interaction.createdAt,
+          };
+        })
+        .filter(Boolean);
+
+      return {
+        isVip,
+        totalCount,
+        page,
+        limit,
+        likes,
+      };
+    } catch (error) {
+      this.logger.error(`Error in getInboundLikes: ${error.message}`);
       ExceptionHelper.handleException(error);
     }
   }
