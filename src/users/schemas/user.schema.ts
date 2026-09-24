@@ -167,6 +167,12 @@ export class User {
     select: false // Don't include in regular queries
   })
   matchScores?: IUserMatchScore[];
+
+  @Prop({ type: Number, default: 200 })
+  coins: number;
+
+  @Prop({ type: Number, default: 0 })
+  receivedGiftsCount: number;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
