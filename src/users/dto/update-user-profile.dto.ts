@@ -7,6 +7,10 @@ import { FileSystemStoredFile, HasMimeType, IsFiles, MaxFileSize } from "nestjs-
 export class UpdateUserProfileDto {
   @IsString()
   @IsOptional()
+  bio?: string;
+
+  @IsString()
+  @IsOptional()
   objective: string;
 
   @IsOptional()
@@ -41,6 +45,11 @@ export class UpdateUserProfileDto {
   @MaxFileSize(5e6, { each: true })
   @HasMimeType(['image/*'], { each: true })
   images?: FileSystemStoredFile[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  existingPictures?: string[];
 
   @IsNumberString()
   @IsOptional()
