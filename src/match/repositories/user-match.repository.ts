@@ -631,6 +631,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
             agoraUsername: "$matchProfile.agoraUsername",
             address: "$matchProfile.address",
             pictures: "$matchProfile.pictures",
+            voiceBioUrl: "$matchProfile.voiceBioUrl",
+            voiceBioDuration: "$matchProfile.voiceBioDuration",
             age: {
               $floor: {
                 $divide: [
