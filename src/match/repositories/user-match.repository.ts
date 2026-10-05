@@ -9,6 +9,7 @@ import { InteractionType, MatchType } from '../enums';
 import { UserMatch, UserMatchDocument } from '../schemas';
 import { UserBlockRepository } from './user-block.repository';
 import { UserInteractionRepository } from './user-interaction.repository';
+import { UsersRepository } from 'src/users/repositories';
 
 @Injectable()
 export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
@@ -17,7 +18,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
   constructor(
     @InjectModel(UserMatch.name) userMatchModel: Model<UserMatchDocument>,
     private readonly userInteractionRepository: UserInteractionRepository,
-    private readonly userBlockRepository: UserBlockRepository
+    private readonly userBlockRepository: UserBlockRepository,
+    private readonly usersRepository: UsersRepository,
   ) {
     super(userMatchModel);
   }
@@ -372,23 +374,11 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
       );
       this.logger.log(`Blocked IDs count: ${blockedIds.length}`);
 
-      // Validate user has location data
-      if (!userDoc.location || !userDoc.location.coordinates || userDoc.location.coordinates.length < 2) {
-        this.logger.warn(`User ${userDoc._id} does not have valid location data. Cannot find matches.`);
-        return {
-          data: [],
-          metadata: {
-            total: 0,
-            perPage: pagination.limit || 10,
-            page: pagination.page || 1,
-            lastPage: 0
-          }
-        };
-      }
-
-      const userLongitude = userDoc.location.coordinates[0];
-      const userLatitude = userDoc.location.coordinates[1];
-      this.logger.log(`User coordinates - lat: ${userLatitude}, lng: ${userLongitude}`);
+      // Determine user location coordinates if available (relaxed matching allows users without location to still find matches)
+      const hasUserLocation = !!(userDoc.location && Array.isArray(userDoc.location.coordinates) && userDoc.location.coordinates.length >= 2);
+      const userLongitude = hasUserLocation ? userDoc.location.coordinates[0] : 0;
+      const userLatitude = hasUserLocation ? userDoc.location.coordinates[1] : 0;
+      this.logger.log(`User coordinates - lat: ${userLatitude}, lng: ${userLongitude}, hasUserLocation: ${hasUserLocation}`);
 
       // Determine which IDs to include based on matchType
       let includeIds = [];
@@ -423,6 +413,60 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         includeIds = includeIds.map(id => convertToObjectId(id.toString()));
 
         this.logger.log(`Final includeIds count: ${includeIds.length}`);
+
+        if (includeIds.length === 0) {
+          return {
+            data: [],
+            metadata: {
+              total: 0,
+              perPage: pagination.limit || 10,
+              page: pagination.page || 1,
+              lastPage: 0
+            }
+          };
+        }
+
+        const matchPipeline: any[] = [
+          {
+            $match: {
+              _id: { $in: includeIds, $nin: blockedIds }
+            }
+          },
+          {
+            $project: {
+              matchUserId: "$_id",
+              matchScore: { $literal: 100 },
+              interestOverlap: { $literal: 0 },
+              questionCompatibility: { $literal: 0 },
+              distance: { $literal: 0 },
+              matchType: { $literal: MatchType.MATCH },
+              profile: {
+                _id: "$_id",
+                firstName: "$firstName",
+                bio: "$bio",
+                agoraUsername: "$agoraUsername",
+                address: "$address",
+                pictures: "$pictures",
+                voiceBioUrl: "$voiceBioUrl",
+                voiceBioDuration: "$voiceBioDuration",
+                gender: "$gender",
+                objective: "$objective",
+                isVerified: "$isVerified",
+                age: {
+                  $floor: {
+                    $divide: [
+                      { $subtract: [new Date(), "$dob"] },
+                      365.25 * 24 * 60 * 60 * 1000,
+                    ],
+                  },
+                }
+              }
+            }
+          }
+        ];
+
+        return await this.usersRepository.aggregateWithPagination(matchPipeline as any, pagination);
+      }
       } else if (matchType === MatchType.LIKE) {
         // Get users who have liked the current user but haven't matched
         const likesReceived = await this.userInteractionRepository.findWithDistinct(
@@ -525,44 +569,28 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         $addFields: {
           // Haversine distance formula with proper radian conversion
           distance: {
-            $ceil: {
-              $multiply: [
-                6371, // Earth's radius in km
-                2,
-                {
-                  $asin: {
-                    $min: [
-                      1, // Clamp to 1 to avoid floating point errors
-                      {
-                        $sqrt: {
-                          $add: [
-                            {
-                              // sin²((lat2-lat1)/2)
-                              $pow: [
+            $cond: {
+              if: {
+                $and: [
+                  { $eq: [hasUserLocation, true] },
+                  { $isArray: "$matchProfile.location.coordinates" },
+                  { $gte: [{ $size: "$matchProfile.location.coordinates" }, 2] }
+                ]
+              },
+              then: {
+                $ceil: {
+                  $multiply: [
+                    6371, // Earth's radius in km
+                    2,
+                    {
+                      $asin: {
+                        $min: [
+                          1, // Clamp to 1 to avoid floating point errors
+                          {
+                            $sqrt: {
+                              $add: [
                                 {
-                                  $sin: {
-                                    $divide: [
-                                      {
-                                        $degreesToRadians: {
-                                          $subtract: [
-                                            { $arrayElemAt: ["$matchProfile.location.coordinates", 1] },
-                                            userLatitude
-                                          ]
-                                        }
-                                      },
-                                      2
-                                    ]
-                                  }
-                                },
-                                2
-                              ]
-                            },
-                            {
-                              // cos(lat1) * cos(lat2) * sin²((lon2-lon1)/2)
-                              $multiply: [
-                                { $cos: { $degreesToRadians: userLatitude } },
-                                { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
-                                {
+                                  // sin²((lat2-lat1)/2)
                                   $pow: [
                                     {
                                       $sin: {
@@ -570,8 +598,8 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
                                           {
                                             $degreesToRadians: {
                                               $subtract: [
-                                                { $arrayElemAt: ["$matchProfile.location.coordinates", 0] },
-                                                userLongitude
+                                                { $arrayElemAt: ["$matchProfile.location.coordinates", 1] },
+                                                userLatitude
                                               ]
                                             }
                                           },
@@ -581,16 +609,44 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
                                     },
                                     2
                                   ]
+                                },
+                                {
+                                  // cos(lat1) * cos(lat2) * sin²((lon2-lon1)/2)
+                                  $multiply: [
+                                    { $cos: { $degreesToRadians: userLatitude } },
+                                    { $cos: { $degreesToRadians: { $arrayElemAt: ["$matchProfile.location.coordinates", 1] } } },
+                                    {
+                                      $pow: [
+                                        {
+                                          $sin: {
+                                            $divide: [
+                                              {
+                                                $degreesToRadians: {
+                                                  $subtract: [
+                                                    { $arrayElemAt: ["$matchProfile.location.coordinates", 0] },
+                                                    userLongitude
+                                                  ]
+                                                }
+                                              },
+                                              2
+                                            ]
+                                          }
+                                        },
+                                        2
+                                      ]
+                                    }
+                                  ]
                                 }
                               ]
                             }
-                          ]
-                        }
+                          }
+                        ]
                       }
-                    ]
-                  }
+                    }
+                  ]
                 }
-              ]
+              },
+              else: 0
             }
           },
           finalScore: {
@@ -608,14 +664,6 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
           matchType: { $literal: matchType }
         }
       });
-
-      if (matchType === MatchType.POTENTIAL) {
-        pipeline.push({
-          $match: {
-            distance: { $lte: maxDistance }
-          }
-        });
-      }
       pipeline.push({
         $project: {
           matchUserId: 1,
