@@ -127,6 +127,10 @@ export class MatchService {
   }
 
   private calculateDistance(location1: any, location2: any): number {
+    if (!location1?.coordinates?.length || !location2?.coordinates?.length ||
+        location1.coordinates.length < 2 || location2.coordinates.length < 2) {
+      return 0;
+    }
     const R = 6371; // Earth's radius in kilometers
     const lat1 = location1.coordinates[1] * Math.PI / 180;
     const lat2 = location2.coordinates[1] * Math.PI / 180;
@@ -180,17 +184,11 @@ export class MatchService {
     this.logger.log(`User gender: ${user.gender}, looking for: ${user.gender === Gender.MALE ? Gender.FEMALE : Gender.MALE}`);
     this.logger.log(`User location: ${JSON.stringify(user.location)}`);
 
-    // Find potential matches within a large distance for initial matching
+    // Find potential matches for initial matching (relaxed location constraint to allow searching anywhere)
     const potentialMatches = await this.usersRepository.findWithOptions({
       _id: { $ne: userId },
       hasCompletedProfile: true,
       gender: user.gender === Gender.MALE ? Gender.FEMALE : Gender.MALE,
-      location: {
-        $near: {
-          $geometry: user.location,
-          $maxDistance: 10000000 // 10000km max for initial matching (practically worldwide)
-        }
-      }
     }, { limit: 500 });
 
     this.logger.log(`Found ${potentialMatches.length} potential matches for user ${userId}`);
