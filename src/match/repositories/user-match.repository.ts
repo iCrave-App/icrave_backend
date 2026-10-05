@@ -466,7 +466,6 @@ export class UserMatchRepository extends AbstractRepository<UserMatchDocument> {
         ];
 
         return await this.usersRepository.aggregateWithPagination(matchPipeline as any, pagination);
-      }
       } else if (matchType === MatchType.LIKE) {
         // Get users who have liked the current user but haven't matched
         const likesReceived = await this.userInteractionRepository.findWithDistinct(
