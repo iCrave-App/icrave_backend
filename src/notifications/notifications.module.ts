@@ -7,6 +7,7 @@ import { EmailService } from './email.service';
 import { PushNotificationService } from './push-notification.service';
 import { NotificationHelper } from './notification.helper';
 import { NotificationListener } from './notification.listener';
+import { TwilioService } from './twilio.service';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { join } from 'path';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -17,32 +18,37 @@ import { UsersModule } from 'src/users/users.module';
 
 @Module({
   controllers: [NotificationsController],
-  providers: [NotificationsService, EmailService, NotificationRepository, PushNotificationService, NotificationHelper, NotificationListener],
+  providers: [NotificationsService, EmailService, TwilioService, NotificationRepository, PushNotificationService, NotificationHelper, NotificationListener],
   imports: [
     UsersModule,
     MailerModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        transport: {
-          host: configService.getOrThrow<string>('mail.smtpHost'),
-          secure: true,
-          auth: {
-            user: configService.getOrThrow<string>('mail.smtpUsername'),
-            pass: configService.getOrThrow<string>('mail.smtpPassword')
+      useFactory: async (configService: ConfigService) => {
+        const fromName = configService.get<string>('mail.fromName') || 'iCrave';
+        const fromAddress = configService.get<string>('mail.fromAddress') || 'no-reply@icraveapp.com';
+        return {
+          transport: {
+            host: configService.getOrThrow<string>('mail.smtpHost'),
+            port: configService.get<number>('mail.smtpPort') || 587,
+            secure: configService.get<boolean>('mail.smtpSecure') || false,
+            auth: {
+              user: configService.getOrThrow<string>('mail.smtpUsername'),
+              pass: configService.getOrThrow<string>('mail.smtpPassword'),
+            },
           },
-        },
-        defaults: {
-          from: '"ICrave" <no-reply@icrave.com>',
-        },
-        template: {
-          dir: join(__dirname, 'email-templates'),
-          adapter: new HandlebarsAdapter(),
-          options: {
-            strict: true,
+          defaults: {
+            from: `"${fromName}" <${fromAddress}>`,
           },
-        },
-      }),
-      inject: [ConfigService]
+          template: {
+            dir: join(__dirname, 'email-templates'),
+            adapter: new HandlebarsAdapter(),
+            options: {
+              strict: true,
+            },
+          },
+        };
+      },
+      inject: [ConfigService],
     }),
     OneSignalModule.forRootAsync({
       useFactory: async (configService: ConfigService) => {
@@ -55,6 +61,6 @@ import { UsersModule } from 'src/users/users.module';
     }),
     MongooseModule.forFeature([{ name: Notification.name, schema: NotificationSchema }])
   ],
-  exports: [EmailService, NotificationsService, PushNotificationService, NotificationHelper],
+  exports: [EmailService, TwilioService, NotificationsService, PushNotificationService, NotificationHelper],
 })
 export class NotificationsModule {}

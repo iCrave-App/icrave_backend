@@ -17,6 +17,7 @@ import { ChatModule } from './chat/chat.module';
 import { SubscriptionModule } from './subscription/subscription.module';
 import { AdminModule } from './admin/admin.module';
 import { GiftModule } from './gift/gift.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   controllers: [AppController],
@@ -56,6 +57,7 @@ import { GiftModule } from './gift/gift.module';
     SubscriptionModule,
     AdminModule,
     GiftModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}

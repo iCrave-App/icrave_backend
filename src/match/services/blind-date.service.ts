@@ -1664,23 +1664,45 @@ export class BlindDateService {
       }
 
       const type = this.mapDateTypeToGooglePlaceType(blindDate.preferences.dateType);
-      const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${midLat},${midLon}&radius=5000&type=${type}&key=${apiKey}`;
 
+      // Use Google Places API (New) with minimal FieldMask to keep billing in the lowest SKU tier
       try {
-        const res = await axios.get(url);
-        if (res.data?.results && res.data.results.length > 0) {
-          return res.data.results.slice(0, 3).map(place => ({
-            name: place.name,
-            address: place.vicinity || place.formatted_address,
-            type: type,
-            latitude: place.geometry.location.lat,
-            longitude: place.geometry.location.lng,
+        const res = await axios.post(
+          'https://places.googleapis.com/v1/places:searchNearby',
+          {
+            includedTypes: [type],
+            maxResultCount: 3,
+            locationRestriction: {
+              circle: {
+                center: { latitude: midLat, longitude: midLon },
+                radius: 5000.0,
+              },
+            },
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask':
+                'places.id,places.displayName,places.formattedAddress,places.location,places.rating',
+            },
+            timeout: 5000,
+          },
+        );
+
+        if (res.data?.places && res.data.places.length > 0) {
+          return res.data.places.slice(0, 3).map((place: any) => ({
+            name: place.displayName?.text || 'Curated Date Venue',
+            address: place.formattedAddress || 'Nearby Location',
+            type,
+            latitude: place.location?.latitude ?? midLat,
+            longitude: place.location?.longitude ?? midLon,
             rating: place.rating || 4.5,
-            placeId: place.place_id,
+            placeId: place.id,
           }));
         }
       } catch (err) {
-        this.logger.error(`Google Places API error: ${err.message}. Returning fallback venues.`);
+        this.logger.error(`Google Places API (New) error: ${err.message}. Returning fallback venues.`);
       }
 
       return fallbackVenues;

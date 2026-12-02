@@ -5,7 +5,9 @@ import {
   Logger,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
+import * as crypto from 'crypto';
 import * as otpGenerator from 'otp-generator';
+import axios from 'axios';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -13,6 +15,7 @@ import { UserDocument } from 'src/users/schemas/user.schema';
 import { AccessTokenStrategy } from './strategies/accessToken.strategy';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 import { GoogleAuthDto } from './dto/google-auth.dto';
+import { AppleAuthDto } from './dto/apple-auth.dto';
 import { OAuth2Client } from 'google-auth-library';
 import { IUserVerifiedEvent } from './events/user-verified.event';
 import * as moment from 'moment';
@@ -26,10 +29,13 @@ import { NotFoundError } from 'rxjs';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { IResetPassword } from './interfaces/reset-password.interface';
 import { AccountType } from 'src/users/enums';
+import { EmailService } from 'src/notifications/email.service';
+import { TwilioService } from 'src/notifications/twilio.service';
 
 @Injectable()
 export class AuthService {
   protected readonly logger = new Logger(AuthService.name);
+  private appleJwksCache: { keys: any[]; fetchedAt: number } | null = null;
 
   constructor(
     private usersService: UsersService,
@@ -38,6 +44,8 @@ export class AuthService {
     private readonly client: OAuth2Client,
     private readonly jwtStrategy: AccessTokenStrategy,
     private eventEmitter: EventEmitter2,
+    private readonly emailService: EmailService,
+    private readonly twilioService: TwilioService,
   ) {
   }
 
@@ -199,12 +207,34 @@ export class AuthService {
 
   public async verifyPhoneNumber(data: VerifyPhoneDto) {
     const payload = await this.decodeConfirmationToken(data.verificationKey);
+    const env = this.configService.get<string>('environment') || 'development';
+    const isProd = env === 'production';
 
-    // if (payload.verificationCode !== data.otp)
-    //   throw new BadRequestException('Invalid Verification Code');
+    // Optional static demo reviewer account for Apple/Google Play App Review
+    const demoPhone = this.configService.get<string>('security.demoTestPhone');
+    const demoOtp = this.configService.get<string>('security.demoTestOtp');
+    const isDemoMatch =
+      Boolean(demoPhone && demoOtp) &&
+      payload.phoneNumber.replace(/\D/g, '') === demoPhone.replace(/\D/g, '') &&
+      data.otp === demoOtp;
 
-    if (data.otp !== "123456")
-      throw new BadRequestException('Invalid Verification Code');
+    if (!isDemoMatch) {
+      let isValid = false;
+
+      if (this.twilioService.isVerifyEnabled()) {
+        isValid = await this.twilioService.checkVerifyOtp(payload.phoneNumber, data.otp);
+      } else {
+        isValid = payload.verificationCode === data.otp;
+        // Allow '123456' ONLY in non-production environments when Twilio is not configured
+        if (!isValid && !isProd && !this.twilioService.isConfigured() && data.otp === '123456') {
+          isValid = true;
+        }
+      }
+
+      if (!isValid) {
+        throw new BadRequestException('Invalid Verification Code');
+      }
+    }
 
     let user = await this.usersService.findUser({ phoneNumber: payload.phoneNumber });
 
@@ -355,6 +385,108 @@ export class AuthService {
     return payload;
   }
 
+  private async getAppleSigningKey(kid: string): Promise<crypto.KeyObject> {
+    const now = Date.now();
+    if (!this.appleJwksCache || now - this.appleJwksCache.fetchedAt > 6 * 60 * 60 * 1000) {
+      const res = await axios.get('https://appleid.apple.com/auth/keys', { timeout: 8000 });
+      this.appleJwksCache = { keys: res.data?.keys || [], fetchedAt: now };
+    }
+
+    let jwk = this.appleJwksCache.keys.find((k) => k.kid === kid);
+    if (!jwk) {
+      // Force refresh once in case Apple rotated keys
+      const res = await axios.get('https://appleid.apple.com/auth/keys', { timeout: 8000 });
+      this.appleJwksCache = { keys: res.data?.keys || [], fetchedAt: Date.now() };
+      jwk = this.appleJwksCache.keys.find((k) => k.kid === kid);
+    }
+
+    if (!jwk) {
+      throw new BadRequestException('Unable to find matching Apple signing key');
+    }
+
+    return crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  }
+
+  async verifyAppleIdentityToken(identityToken: string): Promise<{ sub: string; email?: string }> {
+    const segments = identityToken.split('.');
+    if (segments.length !== 3) {
+      throw new BadRequestException('Malformed Apple identity token');
+    }
+
+    const header = JSON.parse(Buffer.from(segments[0], 'base64url').toString('utf8'));
+    if (!header?.kid) {
+      throw new BadRequestException('Apple token missing key identifier (kid)');
+    }
+
+    const publicKey = await this.getAppleSigningKey(header.kid);
+    const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
+    const verified: any = await this.jwtService.verifyAsync(identityToken, {
+      secret: pem,
+      algorithms: ['RS256'],
+      issuer: 'https://appleid.apple.com',
+    });
+
+    const allowedAudiences = [
+      this.configService.get<string>('apple.clientId'),
+      this.configService.get<string>('apple.webServiceId'),
+    ].filter(Boolean);
+
+    if (allowedAudiences.length > 0 && !allowedAudiences.includes(verified.aud)) {
+      throw new BadRequestException('Apple token audience mismatch');
+    }
+
+    return {
+      sub: verified.sub,
+      email: verified.email,
+    };
+  }
+
+  async authenticateWithApple(payload: AppleAuthDto) {
+    try {
+      const appleUser = await this.verifyAppleIdentityToken(payload.identityToken);
+      const resolvedEmail = (appleUser.email || payload.email || '').toLowerCase().trim() || undefined;
+
+      const orFilters: any[] = [{ appleId: appleUser.sub }];
+      if (resolvedEmail) {
+        orFilters.push({ email: resolvedEmail });
+      }
+
+      let user: UserDocument = await this.usersService.findUser({ $or: orFilters } as any);
+
+      if (user && !user.appleId) {
+        await this.usersService.update(user._id.toString(), { appleId: appleUser.sub });
+      }
+
+      if (!user) {
+        const userPayload: Partial<UserDocument> = {
+          appleId: appleUser.sub,
+          ...(resolvedEmail ? { email: resolvedEmail, isEmailVerified: true } : {}),
+          firstName: payload.firstName || 'iCrave Member',
+          lastName: payload.lastName || '',
+        };
+
+        user = await this.usersService.createUser(userPayload);
+
+        if (user.email) {
+          const event: IUserVerifiedEvent = {
+            email: user.email,
+            name: user.firstName,
+            userId: user._id.toString(),
+          };
+          this.eventEmitter.emit(USER_VERIFIED_EVENT, event);
+        }
+      }
+
+      const tokens = await this.getTokens(user._id.toString(), user.email);
+      const _user = await this.updateRefreshToken(user, tokens.refreshToken);
+      return { user: _user, tokens };
+    } catch (error) {
+      this.logger.error(`Apple authentication failed: ${error?.message || error}`);
+      throw new BadRequestException('Unable to Authenticate with Apple');
+    }
+  }
+
   private async getEmailVerificationCode(user: UserDocument) {
     const payload: IEmailVerificationPayload = {
       userId: user._id.toString(),
@@ -376,8 +508,9 @@ export class AuthService {
     if (user.isEmailVerified) {
       throw new BadRequestException('Email already verified');
     }
-    // if (payload.verificationCode !== data.otp)
-    //   throw new BadRequestException('Invalid Verification Code');
+    if (payload.verificationCode !== data.otp) {
+      throw new BadRequestException('Invalid Verification Code');
+    }
     const userInfo = await this.usersService.markEmailAsConfirmed(user._id.toString());
 
     const event: IUserVerifiedEvent = {
@@ -454,9 +587,7 @@ export class AuthService {
       otp: payload.verificationCode
     };
 
-    console.log(_payload)
-    
-    // await this.emailService.sendForgotPasswordEmail(_payload);
+    await this.emailService.sendForgotPasswordEmail(_payload);
     return { verificationKey: token };
   }
 

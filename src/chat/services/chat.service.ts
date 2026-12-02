@@ -203,6 +203,7 @@ export class ChatService {
       const shared = userInterests.filter(i => receiverInterests.includes(i));
 
       const apiKey = process.env.GEMINI_API_KEY;
+      const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
       if (apiKey && apiKey !== 'YOUR_API_KEY_HERE') {
         try {
           const prompt = `Act as a friendly icebreaker generator for ICRAVE, a social discovery app.
@@ -215,7 +216,7 @@ Keep them under 12 words each. Do not mention "User A" or "User B". Directly out
 Example Output format: ["question 1", "question 2", "question 3"]`;
 
           const response = await axios.post(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
             {
               contents: [{
                 parts: [{ text: prompt }]

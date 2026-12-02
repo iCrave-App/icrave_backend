@@ -152,6 +152,10 @@ export class GiftService {
     };
   }
 
+  getCoinPackages(): ICoinPackage[] {
+    return this.coinPackages;
+  }
+
   async getWallet(userId: string) {
     const user = await this.userModel.findById(userId).select('coins receivedGiftsCount firstName');
     if (!user) {

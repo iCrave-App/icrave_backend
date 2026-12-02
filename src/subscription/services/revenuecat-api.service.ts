@@ -82,15 +82,18 @@ export class RevenueCatApiService {
     this.baseUrl =
       this.configService.get<string>('REVENUECAT_BASE_URL') ||
       'https://api.revenuecat.com/v2';
-    this.apiKey = this.configService.get<string>('REVENUECAT_PRIVATE_KEY');
-    this.projectId = this.configService.get<string>('REVENUECAT_PROJECT_ID');
+    this.apiKey =
+      this.configService.get<string>('REVENUECAT_PRIVATE_KEY') ||
+      this.configService.get<string>('REVENUECAT_API_KEY') ||
+      '';
+    this.projectId = this.configService.get<string>('REVENUECAT_PROJECT_ID') || '';
 
     if (!this.apiKey) {
-      throw new Error('REVENUECAT_PUBLIC_KEY is required but not configured');
+      this.logger.warn('REVENUECAT_PRIVATE_KEY is not configured — RevenueCat API calls will fail until set.');
     }
 
     if (!this.projectId) {
-      throw new Error('REVENUECAT_PROJECT_ID is required but not configured');
+      this.logger.warn('REVENUECAT_PROJECT_ID is not configured — RevenueCat API calls will fail until set.');
     }
 
     // Initialize HTTP client for v2 API

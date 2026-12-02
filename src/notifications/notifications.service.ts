@@ -9,6 +9,7 @@ import { GetNotificationsDto } from './dto';
 import { IUserVerifiedEvent } from 'src/auth/events/user-verified.event';
 import { IPhoneVerificationPayload } from 'src/auth/interfaces/phone-verification-payload';
 import { NotificationHelper } from './notification.helper';
+import { TwilioService } from './twilio.service';
 
 @Injectable()
 export class NotificationsService {
@@ -18,6 +19,7 @@ export class NotificationsService {
     private readonly oneSignalService: OneSignalService,
     private readonly notificationRepository: NotificationRepository,
     private readonly notificationHelper: NotificationHelper,
+    private readonly twilioService: TwilioService,
   ) {}
 
   async createNotification(payload: INotification) {
@@ -44,10 +46,13 @@ export class NotificationsService {
 
   async sendPhoneVerificationCode(payload: IPhoneVerificationPayload) {
     try {
-      // TODO: Send SMS
-      console.log(payload);
+      await this.twilioService.sendVerificationOtp(
+        payload.phoneNumber,
+        payload.verificationCode,
+        payload.countryCode,
+      );
     } catch (error) {
-      this.logger.error(error);
+      this.logger.error(`Failed to send phone OTP via Twilio: ${error?.message || error}`);
     }
   }
 

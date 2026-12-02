@@ -19,6 +19,18 @@ export class User {
   @Prop({ trim: true })
   googleId: string;
 
+  @Prop({ trim: true, sparse: true, index: true })
+  appleId?: string;
+
+  @Prop({ type: String, trim: true, default: null })
+  stripeCustomerId?: string;
+
+  @Prop({ type: Boolean, default: false })
+  isSubscribed?: boolean;
+
+  @Prop({ type: String, enum: ['free', 'gold', 'vip'], default: 'free' })
+  subscriptionTier?: string;
+
   @Prop({ select: false })
   password: string;
 

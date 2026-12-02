@@ -1,0 +1,50 @@
+name: icrave-backend
+region: lon
+services:
+  - name: api
+    github:
+      repo: iCrave-App/icrave_backend
+      branch: dev
+      deploy_on_push: true
+    build_command: npm ci && npm run build
+    run_command: npm run start:prod
+    environment_slug: node-js
+    instance_size_slug: apps-s-1vcpu-1gb
+    instance_count: 1
+    http_port: 3000
+    health_check:
+      http_path: /api/v1/health
+      initial_delay_seconds: 15
+      period_seconds: 30
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 3
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: ALLOWED_ORIGINS
+        value: "https://icraveapp.com,https://www.icraveapp.com,https://admin.icraveapp.com"
+      - key: WEB_APP_URL
+        value: "https://icraveapp.com"
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"
+      - key: REVENUECAT_ENVIRONMENT
+        value: "production"
+      - key: MAIL_SMTP_HOST
+        value: "smtp-relay.brevo.com"
+      - key: MAIL_SMTP_PORT
+        value: "587"
+      - key: MAIL_SMTP_SECURE
+        value: "false"
+      - key: MAIL_FROM_NAME
+        value: "iCrave"
+      - key: MAIL_FROM_ADDRESS
+        value: "no-reply@icraveapp.com"
+databases:
+  - name: icrave-valkey
+    engine: VALKEY
+    production: true
+    size: db-s-1vcpu-1gb
+    num_nodes: 1
